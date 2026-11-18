@@ -1,6 +1,6 @@
 # Connected Bioreactor
 
-This UCL ENGF0001 Engineering Challenges project brings Computer Science and Electronic and Electrical Engineering together to design, build and test a connected bioreactor controller. The water-based teaching rig is used to measure and control temperature, stirring speed and pH. An operator can monitor readings, adjust setpoints during operation and review the logged data. A separate anomaly detector uses simulated telemetry to identify sensor and actuator faults.
+This UCL ENGF0001 Engineering Challenges project brings Computer Science and Electronic and Electrical Engineering together to design, build and test a connected bioreactor controller. The water-based teaching rig is designed to measure and control temperature, stirring speed and pH. The dashboard will let an operator monitor readings, adjust setpoints during operation and review logged data. The anomaly-detection exercise uses telemetry from a separate course simulator.
 
 ## System architecture
 
@@ -14,7 +14,7 @@ In the proposed design, an Arduino Nano ESP32 reads the sensors, runs the local 
 | Dashboard → broker → gateway → controller | Requested setpoint and command ID. |
 | Controller → gateway → broker → dashboard | Command ID and applied value, or the reason the request was rejected. |
 
-The course notes compare UART, SPI and I²C for the board link. The team still needs to confirm the transport, pin mapping, message format, update rate and controller behaviour during a gateway disconnect. Use separate MQTT topics for the physical rig and the course simulator.
+The Group 17 proposal specifies a 3.3 V I²C link between the boards. Pin assignments, message format, update rate and controller behaviour during a gateway disconnect still need to be confirmed. Use separate MQTT topics for the physical rig and the course simulator. Use the simulator topics only for subscriptions.
 
 ## Requirements and acceptance evidence
 
@@ -24,9 +24,9 @@ The course notes compare UART, SPI and I²C for the board link. The team still n
 | Stirring | Maintain an adjustable setpoint in 500–1,500 RPM within ±20 RPM. The designer chooses the default. | Validate the RPM estimate against a tachometer. Log setpoint steps, measure steady-state error and record the speed range the installed assembly actually reaches. |
 | pH | Maintain an adjustable setpoint in the 3–7 sensing range, with a default of 5. The supplied specification gives no numerical tolerance. | Calibrate against lab-provided reference solutions or a reference pH meter. Report measured error and achieved stability. |
 | Connectivity and UI | Remotely display and log all three measurements and adjust the setpoints during operation. | Demonstrate a command from the dashboard reaching the controller, the applied setpoint appearing in telemetry, and the measurements appearing in the history. |
-| Data analysis | Score each simulator summary for anomalies and demonstrate the detector on a live stream. | Record TP, TN, FP and FN on labelled streams. Include the run conditions and summary counts in the final report. |
+| Data analysis | Train on `nofaults`, evaluate on `single_fault` and demonstrate the detector on a live stream. | Score every one-second summary and report TP, TN, FP and FN. Explain errors around fault onset and recovery. |
 
-The physical targets and testing criteria come from *Connected Bioreactor Design Specification*, p. 4, and *Calibration and Testing*, pp. 2 and 6–8.
+The physical targets and testing criteria come from *Connected Bioreactor Design Specification*, p. 4, and *Calibration and Testing*, pp. 2 and 6–8. The specification asks teams to justify their choice of operating setpoints.
 
 ## Subsystem responsibilities
 
@@ -41,22 +41,24 @@ The physical targets and testing criteria come from *Connected Bioreactor Design
 | Material | Hardware described | Why it matters |
 | --- | --- | --- |
 | Design specification and Bioreactor Tips | Reflective optical encoder with **2 pulses per output-shaft revolution**. | This count applies to the optical testbed. |
-| Task 5.5 motor exercise | Geared Hall encoder with **70 pulses per output-shaft revolution**. The handout describes a maximum output speed of about **1,000 RPM** for its assembly and a controller exercise around **300–1,000 RPM**. | The encoder conversion and achievable speed depend on the assembly. Confirm with the teaching team how to evaluate the **1,500 RPM** specification if this is the fitted unit. |
+| Task 5.5 motor exercise | Geared Hall encoder with **70 pulses per output-shaft revolution**. The handout describes a maximum output speed of about **1,000 RPM** for its assembly and a controller exercise around **300–1,000 RPM**. | Group 17 proposed **500–1,000 RPM**. Measure the range of the fitted assembly under load and confirm with the teaching team how to assess the course target of **1,500 RPM** if the Hall assembly is used. |
 | Design spec, connectivity notes and motor starter | The design spec describes an Uno plus ESP32. The connectivity notes show an **Arduino Nano ESP32** and **ESP32 DevKitC V4**. The motor starter uses AVR Uno/classic Nano Timer1 registers. | Identify the exact board and encoder before porting the starter, assigning pins, or assuming compatible logic levels and PWM settings. |
-| Generic transistor lab and Task 5.5 | The two examples describe different motor supply arrangements. The generic lab deck also has conflicting diode wording and figure captions. | Use the diagram and guidance for the actual lab assembly. Ask the lab staff to confirm power and protection before applying power. |
+| Task 5.5 and Arduino Nano ESP32 datasheet | The Hall exercise describes a 5 V motor and sensor supply. The Nano ESP32 has 3.3 V GPIO. | Confirm the motor supply, sensor signal levels and protection for the fitted hardware before applying power. [Nano ESP32 datasheet](https://docs.arduino.cc/resources/datasheets/ABX00083-datasheet.pdf) |
 
 ## Simulator anomaly detection
 
-The lab handout specifies one JSON summary per second on `bioreactor_sim/<stream>/telemetry/summary` and describes UCL network or VPN access. Use the broker details from the current Moodle handout. The JSON includes a window timestamp, temperature, pH and RPM summaries, actuator values, setpoints and optional fault labels.
+The 2026–27 handout specifies one JSON summary per second on `bioreactor_sim/<stream>/telemetry/summary`. Use the broker details from Moodle and connect from the UCL network or via the UCL VPN on a laptop. The JSON includes the measurement window, temperature, pH and RPM summaries, actuator values and setpoints. On labelled streams, `faults.last_active` and `faults.counts` describe fault activity within the window.
 
 | Stream | Use |
 | --- | --- |
-| `nofaults` | Establish the statistical baseline on clean data. |
-| `single_fault` | Evaluate against temperature sensor bias. |
-| `three_faults` | Evaluate temperature sensor bias, pH sensor offset and reduced heater power, including overlapping faults. |
-| `variable_setpoints` | Optional stress test for distinguishing legitimate setpoint transitions from faults. |
+| `nofaults` | Required baseline training on clean data. |
+| `single_fault` | Required evaluation against temperature sensor bias. |
+| `three_faults` | Optional evaluation with temperature sensor bias, pH sensor offset and reduced heater power. Faults may overlap. |
+| `variable_setpoints` | Stretch goal for distinguishing scheduled setpoint transitions from faults. |
 
-A simple baseline is to score deviations in measured variables and actuator duty from their normal ranges, using z-scores or robust median/MAD estimates. Use hysteresis or a short window if brief fluctuations cause frequent alarm changes. Fault labels serve as ground truth for evaluation only. Collect per-sample confusion counts, precision, recall and F1 on labelled evaluation runs, and preserve timestamps to inspect delayed alarms or recovery. The final live stream may omit labels.
+A simple baseline is to score deviations in measured variables and actuator duty from their normal ranges, using z-scores or robust median/MAD estimates. Hysteresis can reduce alarm flicker near the threshold. Use fault labels only to evaluate predictions. Record TP, TN, FP and FN second by second on labelled runs, and explain when false alarms and missed detections occur relative to the start and end of each fault. If using an alternative scoring method, justify it and report results under both methods. The final live stream may omit labels.
+
+A read-only check on 18 November 2026 received seven valid JSON summaries on each of the four topics, at roughly one message per second per topic. This verified live delivery and the observed payload fields. Detector performance remains to be measured.
 
 ## Project roadmap
 
@@ -75,7 +77,7 @@ The supplied slides use different dates and week numbering. Check the current Mo
 2. Calibrate sensors against a thermometer, tachometer and lab pH references. The testing handout asks teams to book a 15-minute tachometer slot. Save the raw readings, reference values, calibration fits and residuals.
 3. Test the local loops across their supported ranges. For each run, log the setpoint, measured value and actuator output. Report accuracy, repeatability, resolution, steady-state error, overshoot and settling time where applicable.
 4. Prove one end-to-end dashboard setpoint change first. Then exercise all three setpoints, history logging, invalid requests, loss of telemetry and reconnects.
-5. Evaluate the simulator detector on the faulted streams and prepare the live demonstration. Keep dated test records with the software revision, test conditions and measured results for the final report.
+5. Evaluate the simulator detector on `single_fault` and prepare the live demonstration. Keep dated test records with the software revision, test conditions and measured results for the final report.
 
 If the rig misses a target, record the achieved range and the conditions under which it was measured.
 
@@ -93,7 +95,7 @@ The source documents are course materials. [UCL Moodle course](https://moodle.uc
 | `1_Introduction to the CSEEE Challenge 2 Project.pptx` | Project scope, monitoring and control objectives, team roles and assessment overview. |
 | `2_Design Approaches and Tools_v2_notes.pdf` | Requirements, diagrams, wireframes and bottom-up testing. |
 | `3_Bioreactor Design Specification v4_notes.pdf` | System targets and physical testbed overview. |
-| `AnomalyDetection.pdf` | Simulator streams, evaluation task and live demonstration expectations. |
+| `AnomalyDetection_2627.pdf` | 2026–27 simulator streams, required evaluation and live demonstration expectations. |
 | `Anomaly_detection_slides.pdf` | Detector methods, metrics and example message layout. |
 | `Bioreactor Tips.pdf` | Sensor signal types, calibration and control overview. |
 | `Connectivity.pdf` | Candidate boards, wired protocols, MQTT and dashboard options. |
