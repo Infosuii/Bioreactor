@@ -1,8 +1,20 @@
-# Connected Bioreactor | Week 6
+# Connected Bioreactor
 
-UCL ENGF0001 Engineering Challenges, Challenge 2 (CS/EEE). The project is to build a connected control system for a small water-based laboratory testbed. It measures temperature, stirring speed and pH, maintains operator-selected setpoints, and makes readings and history available remotely. The course also asks for a live anomaly detector on a separate simulated telemetry stream.
+This UCL ENGF0001 Engineering Challenges project brings Computer Science and Electronic and Electrical Engineering together to design, build and test a connected bioreactor controller. The water-based teaching rig is used to measure and control temperature, stirring speed and pH. An operator can monitor readings, adjust setpoints during operation and review the logged data. A separate anomaly detector uses simulated telemetry to identify sensor and actuator faults.
 
-**Status as of 18 November 2026.** The team is in term Week 6, the start of the post-reading-week implementation, calibration and integration phase. The reviewed folder contains 18 course resources, including a ZIP with a motor starter sketch shown inside a slide deck. The team's proposal slides, firmware, dashboard, wiring, calibration data and test results are still unverified in this repository. The connectivity path and test sequence below are a working plan.
+## System architecture
+
+In the proposed design, an Arduino Nano ESP32 reads the sensors, runs the local feedback loops and applies validated setpoints. A wired link connects it to an ESP32 DevKitC gateway, which exchanges messages with an MQTT broker over Wi-Fi. The dashboard displays readings and sends setpoint requests. The logger records measurements, setpoints and status. Confirmation comes from the local controller after it applies a request.
+
+![Architecture diagram showing sensors and outputs on the local controller, an ESP32 gateway and MQTT broker linking it to the dashboard and logger](docs/system-architecture.svg)
+
+| Direction | Data |
+| --- | --- |
+| Controller → gateway → broker → dashboard and logger | Measured temperature, pH and speed, active setpoints, and data freshness. |
+| Dashboard → broker → gateway → controller | Requested setpoint and command ID. |
+| Controller → gateway → broker → dashboard | Command ID and applied value, or the reason the request was rejected. |
+
+The course notes compare UART, SPI and I²C for the board link. The team still needs to confirm the transport, pin mapping, message format, update rate and controller behaviour during a gateway disconnect. Use separate MQTT topics for the physical rig and the course simulator.
 
 ## Requirements and acceptance evidence
 
@@ -33,22 +45,6 @@ The physical targets and testing criteria come from *Connected Bioreactor Design
 | Design spec, connectivity notes and motor starter | The design spec describes an Uno plus ESP32. The connectivity notes show an **Arduino Nano ESP32** and **ESP32 DevKitC V4**. The motor starter uses AVR Uno/classic Nano Timer1 registers. | Identify the exact board and encoder before porting the starter, assigning pins, or assuming compatible logic levels and PWM settings. |
 | Generic transistor lab and Task 5.5 | The two examples describe different motor supply arrangements. The generic lab deck also has conflicting diode wording and figure captions. | Use the diagram and guidance for the actual lab assembly. Ask the lab staff to confirm power and protection before applying power. |
 
-## Working connectivity design
-
-The Arduino Nano ESP32 is the candidate local controller. It reads sensors, executes feedback loops and owns the applied setpoints. A wired board-to-board link connects to the ESP32 DevKitC, which bridges to an MQTT broker over Wi-Fi. The dashboard and logger subscribe to telemetry. Commands travel back through the same path, with confirmation from the local controller.
-
-```mermaid
-flowchart TD
-    S["Temperature, pH and speed sensors"] --> C["Local controller"]
-    C --> A["Heater, stirrer and pump outputs"]
-    C <-->|"Wired messages"| G["ESP32 gateway"]
-    G <-->|"MQTT over Wi-Fi"| B["MQTT broker"]
-    B <-->|"Readings and setpoints"| U["Dashboard"]
-    B --> L["Logger"]
-```
-
-The course notes compare UART, SPI and I²C for the board link. Agree on the transport, pin mapping, framing and message rates before integration. For a first end-to-end test, send one timestamped or sequenced measurement with its units, a setpoint command with an ID, and a response identifying the applied value or the reason for rejection. Agree how the dashboard signals stale data and what the controller does when the gateway disconnects. Run simulator telemetry and team-device telemetry under different topic namespaces.
-
 ## Simulator anomaly detection
 
 The lab handout specifies one JSON summary per second on `bioreactor_sim/<stream>/telemetry/summary` and describes UCL network or VPN access. Use the broker details from the current Moodle handout. The JSON includes a window timestamp, temperature, pH and RPM summaries, actuator values, setpoints and optional fault labels.
@@ -62,15 +58,30 @@ The lab handout specifies one JSON summary per second on `bioreactor_sim/<stream
 
 A simple baseline is to score deviations in measured variables and actuator duty from their normal ranges, using z-scores or robust median/MAD estimates. Use hysteresis or a short window if brief fluctuations cause frequent alarm changes. Fault labels serve as ground truth for evaluation only. Collect per-sample confusion counts, precision, recall and F1 on labelled evaluation runs, and preserve timestamps to inspect delayed alarms or recovery. The final live stream may omit labels.
 
-## Week 6 integration and test sequence
+## Project roadmap
 
-1. Confirm the team's proposal decisions, subsystem owners, boards, encoder type and wiring with the lab kit in front of you. Record open decisions and the owner of each interface.
-2. Calibrate sensors independently against the thermometer, tachometer and lab pH references. The testing handout calls for booking a 15-minute tachometer slot. Save reference values, raw readings, calibration fits and residuals.
-3. Test each local loop with its own logged setpoint, measured value and output. Record the tested range, accuracy, repeatability, resolution and settling time. If a target is missed, report the achieved range and conditions.
-4. Bring up the controller-to-gateway link and prove a full dashboard command and telemetry response for one measurement. Expand to all three subsystems and exercise reconnects, invalid setpoints and telemetry gaps.
-5. Evaluate the simulator detector in parallel. Keep one record per run with date, firmware or software revision, setup, target, observed values, and result. Use the records as evidence for the demonstration and report.
+| Stage | Work | Deliverable or evidence |
+| --- | --- | --- |
+| Requirements and design, term Week 4 | Define the requirements, split the system into five subsystems and describe their interfaces and operator workflow. | Requirements, system block diagram, subsystem diagrams, flowcharts and dashboard wireframes. |
+| Team proposal, term Week 5 | Explain the project context, proposed design and team roles. | Proposal presentation with an overall block diagram, diagrams for four subsystems and a flowchart for the fifth. The rubric weights problem understanding, proposal, communication and technical content equally. |
+| Implementation and integration, term Weeks 6–9 | Build and calibrate the local control loops, integrate the gateway, dashboard and logging, and evaluate the simulator detector. | Calibration records, repeatable subsystem tests, end-to-end logs and detector results. |
+| Demonstration and reporting, term Week 10 | Demonstrate the integrated rig and the live anomaly detector. Explain measured performance against the specification and document limitations. | Team demonstration and final report work. The course also lists individual social-impact and teamwork assessments. |
 
-The challenge schedule places implementation and integration in term Weeks 6–9 and the team demonstration and final report work in Week 10. The supplied slides use different dates and week numbering. Use the current Moodle assessment page for deadlines. The supplied proposal format covers the context, overall block diagram, four subsystem diagrams and a flowchart for the fifth subsystem. Its rubric weights problem understanding, design proposal, communication and technical content equally. The workshop guide calls for a weekly record of progress, blockers and next actions and asks one team member to submit it within 48 hours.
+The supplied slides use different dates and week numbering. Check the current Moodle assessment page for submission dates. The workshop guide asks one team member to submit a weekly record of progress, blockers and next actions within 48 hours of the meeting.
+
+## Testing and demonstration
+
+1. Confirm the boards, encoder type, wiring and subsystem owners. Record the agreed interfaces before connecting the subsystems.
+2. Calibrate sensors against a thermometer, tachometer and lab pH references. The testing handout asks teams to book a 15-minute tachometer slot. Save the raw readings, reference values, calibration fits and residuals.
+3. Test the local loops across their supported ranges. For each run, log the setpoint, measured value and actuator output. Report accuracy, repeatability, resolution, steady-state error, overshoot and settling time where applicable.
+4. Prove one end-to-end dashboard setpoint change first. Then exercise all three setpoints, history logging, invalid requests, loss of telemetry and reconnects.
+5. Evaluate the simulator detector on the faulted streams and prepare the live demonstration. Keep dated test records with the software revision, test conditions and measured results for the final report.
+
+If the rig misses a target, record the achieved range and the conditions under which it was measured.
+
+## Project status
+
+As of 18 November 2026, the team is in term Week 6, at the start of implementation, calibration and integration. This repository currently contains the project overview and its architecture diagram. Team firmware, dashboard code, and measured results are pending publication.
 
 ## Source index
 
