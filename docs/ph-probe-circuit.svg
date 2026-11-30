@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-labelledby="title description">
+<title id="title">pH probe and dosing pump circuit</title>
+<desc id="description">DFRobot SEN0161 BNC probe and signal conditioner wired to an Arduino Uno R3. Two PWM outputs each drive a low-side N-channel MOSFET with a gate resistor and pull-down. Each external DC pump has a flyback diode. The pump supply negative and the Arduino share a common ground.</desc>
+<rect x="0" y="0" width="960" height="540" fill="#ffffff" stroke="none" stroke-width="1"/>
+<text x="40" y="56" fill="#20242b" font-size="33" font-family="Georgia, Times New Roman, serif" text-anchor="start">pH probe and dosing pump circuit</text>
+<text x="40" y="81" fill="#526174" font-size="15" font-family="Georgia, Times New Roman, serif" text-anchor="start">Arduino Uno R3 bench setup for the water-based teaching rig</text>
+<rect x="40" y="99" width="455" height="31" fill="#e5eef0" stroke="none" stroke-width="1"/>
+<text x="52" y="119" fill="#20242b" font-size="14" font-family="Georgia, Times New Roman, serif" text-anchor="start" font-weight="bold">pH measurement and control</text>
+<rect x="505" y="99" width="415" height="31" fill="#f4efdc" stroke="none" stroke-width="1"/>
+<text x="517" y="119" fill="#20242b" font-size="14" font-family="Georgia, Times New Roman, serif" text-anchor="start" font-weight="bold">Pump drivers and power</text>
+<rect x="42" y="207" width="78" height="64" fill="#ffffff" stroke="#8e9ca7" stroke-width="1"/>
+<text x="81" y="232" fill="#20242b" font-size="13" font-family="Georgia, Times New Roman, serif" text-anchor="middle" font-weight="bold">Glass pH</text>
+<text x="81" y="250" fill="#20242b" font-size="13" font-family="Georgia, Times New Roman, serif" text-anchor="middle">probe</text>
+<polyline points="120,239 170,239" fill="none" stroke="#315597" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="145" y="229" fill="#315597" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="middle">BNC</text>
+<rect x="170" y="183" width="135" height="147" fill="#ffffff" stroke="#8e9ca7" stroke-width="1"/>
+<text x="237.5" y="204" fill="#20242b" font-size="12.5" font-family="Arial, sans-serif" text-anchor="middle" font-weight="bold">DFRobot SEN0161</text>
+<text x="237.5" y="221" fill="#526174" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="middle">Signal conditioner</text>
+<circle cx="170" cy="239" r="2.35" fill="#ffffff" stroke="#315597" stroke-width="1.45"/>
+<text x="179" y="244" fill="#20242b" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="start">BNC</text>
+<text x="296" y="252" fill="#20242b" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="end">A (analog)</text>
+<text x="296" y="277" fill="#20242b" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="end">+ (VCC)</text>
+<text x="296" y="302" fill="#20242b" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="end">− (GND)</text>
+<rect x="366" y="183" width="120" height="166" fill="#ffffff" stroke="#8e9ca7" stroke-width="1"/>
+<text x="426" y="205" fill="#20242b" font-size="12.5" font-family="Arial, sans-serif" text-anchor="middle" font-weight="bold">Arduino Uno R3</text>
+<text x="426" y="222" fill="#526174" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="middle">5 V logic</text>
+<text x="376" y="252" fill="#20242b" font-size="11.5" font-family="Arial, sans-serif" text-anchor="start" font-weight="bold">A0</text>
+<text x="376" y="277" fill="#20242b" font-size="11.5" font-family="Arial, sans-serif" text-anchor="start" font-weight="bold">5V</text>
+<text x="376" y="302" fill="#20242b" font-size="11.5" font-family="Arial, sans-serif" text-anchor="start" font-weight="bold">GND</text>
+<text x="476" y="255" fill="#90355a" font-size="11.5" font-family="Arial, sans-serif" text-anchor="end" font-weight="bold">ACID</text>
+<text x="476" y="280" fill="#90355a" font-size="11.5" font-family="Arial, sans-serif" text-anchor="end" font-weight="bold">ALKALI</text>
+<text x="426" y="340" fill="#20242b" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="middle">GND</text>
+<text x="426" y="157" fill="#526174" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="middle">USB power</text>
+<polyline points="426,164 426,183" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="426" cy="183" r="2.35" fill="#ffffff" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="305,248 366,248" fill="none" stroke="#315597" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="305" cy="248" r="2.35" fill="#ffffff" stroke="#315597" stroke-width="1.45"/>
+<circle cx="366" cy="248" r="2.35" fill="#ffffff" stroke="#315597" stroke-width="1.45"/>
+<polyline points="305,273 366,273" fill="none" stroke="#994e25" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="305" cy="273" r="2.35" fill="#ffffff" stroke="#994e25" stroke-width="1.45"/>
+<circle cx="366" cy="273" r="2.35" fill="#ffffff" stroke="#994e25" stroke-width="1.45"/>
+<polyline points="305,298 366,298" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="305" cy="298" r="2.35" fill="#ffffff" stroke="#3e4954" stroke-width="1.45"/>
+<circle cx="366" cy="298" r="2.35" fill="#ffffff" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="486,251 506,251" fill="none" stroke="#90355a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="486" cy="251" r="2.35" fill="#ffffff" stroke="#90355a" stroke-width="1.45"/>
+<circle cx="506" cy="251" r="2.35" fill="#ffffff" stroke="#90355a" stroke-width="1.45"/>
+<polyline points="486,276 506,276" fill="none" stroke="#90355a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="486" cy="276" r="2.35" fill="#ffffff" stroke="#90355a" stroke-width="1.45"/>
+<circle cx="506" cy="276" r="2.35" fill="#ffffff" stroke="#90355a" stroke-width="1.45"/>
+<text x="42" y="372" fill="#526174" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="start">ACID and ALKALI are separate Uno PWM outputs.</text>
+<text x="42" y="390" fill="#526174" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="start">Match the circuit labels to the firmware pin assignments.</text>
+<rect x="557" y="140" width="318" height="34" fill="#ffffff" stroke="#8e9ca7" stroke-width="1"/>
+<text x="569" y="161" fill="#20242b" font-size="12.5" font-family="Georgia, Times New Roman, serif" text-anchor="start" font-weight="bold">Current-limited DC supply</text>
+<text x="864" y="161" fill="#526174" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="end">Match pump voltage</text>
+<text x="594" y="190" fill="#994e25" font-size="13" font-family="Georgia, Times New Roman, serif" text-anchor="end" font-weight="bold">+</text>
+<text x="893" y="153" fill="#20242b" font-size="13" font-family="Georgia, Times New Roman, serif" text-anchor="start" font-weight="bold">−</text>
+<polyline points="601,174 601,196 893,196" fill="none" stroke="#994e25" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="601" cy="174" r="2.35" fill="#ffffff" stroke="#994e25" stroke-width="1.45"/>
+<text x="619" y="191" fill="#994e25" font-size="10.5" font-family="Georgia, Times New Roman, serif" text-anchor="start" font-weight="bold">+VPUMP</text>
+<polyline points="875,157 914,157 914,404 426,404 426,349" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="875" cy="157" r="2.35" fill="#ffffff" stroke="#3e4954" stroke-width="1.45"/>
+<circle cx="426" cy="349" r="2.35" fill="#ffffff" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="665,196 665,225" fill="none" stroke="#994e25" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="665,259 665,300" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="665" cy="242" r="17" fill="#ffffff" stroke="#3e4954" stroke-width="1.45"/>
+<text x="665" y="247" fill="#20242b" font-size="14" font-family="Georgia, Times New Roman, serif" text-anchor="middle" font-weight="bold">M</text>
+<text x="638" y="235" fill="#20242b" font-size="13" font-family="Arial, sans-serif" text-anchor="end" font-weight="bold">M1 Acid</text>
+<text x="638" y="252" fill="#526174" font-size="11" font-family="Arial, sans-serif" text-anchor="end">DC pump</text>
+<text x="670" y="218" fill="#994e25" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="start">+</text>
+<text x="670" y="271" fill="#20242b" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="start">−</text>
+<polyline points="708,196 708,228" fill="none" stroke="#994e25" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="701,227 715,227" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="701,245 715,245 708,227" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="708,245 708,277 665,277" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="699" y="241" fill="#20242b" font-size="10.5" font-family="Arial, sans-serif" text-anchor="end" font-weight="bold">D1</text>
+<circle cx="665" cy="196" r="2.05" fill="#994e25" stroke="#994e25" stroke-width="1.45"/>
+<circle cx="708" cy="196" r="2.05" fill="#994e25" stroke="#994e25" stroke-width="1.45"/>
+<circle cx="665" cy="277" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="665,300 657,300 657,311" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="657,316 657,326" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="657,331 657,341 665,341 665,404" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="661,321 675,321 675,341 665,341" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="660,321 665.5,318.5 665.5,323.5" fill="#3e4954" stroke="#3e4954" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="650,302 650,338" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="681" y="306" fill="#20242b" font-size="13" font-family="Arial, sans-serif" text-anchor="start" font-weight="bold">Q1</text>
+<text x="681" y="349" fill="#526174" font-size="10.5" font-family="Arial, sans-serif" text-anchor="start">NMOS</text>
+<text x="670" y="293" fill="#526174" font-size="9.5" font-family="Arial, sans-serif" text-anchor="start">D</text>
+<text x="669" y="358" fill="#526174" font-size="9.5" font-family="Arial, sans-serif" text-anchor="start">S</text>
+<text x="645" y="311" fill="#526174" font-size="9.5" font-family="Arial, sans-serif" text-anchor="end">G</text>
+<circle cx="665" cy="341" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<circle cx="665" cy="404" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="529,321 566,321" fill="none" stroke="#90355a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="566" y="317" width="36" height="8" fill="#ffffff" stroke="#90355a" stroke-width="1"/>
+<polyline points="602,321 650,321" fill="none" stroke="#90355a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="529" cy="321" r="2.35" fill="#ffffff" stroke="#90355a" stroke-width="1.45"/>
+<text x="529" y="311" fill="#90355a" font-size="12" font-family="Arial, sans-serif" text-anchor="start" font-weight="bold">ACID</text>
+<text x="584.0" y="307" fill="#20242b" font-size="10.8" font-family="Arial, sans-serif" text-anchor="middle">R1</text>
+<polyline points="620,321 620,351" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="616" y="351" width="8" height="24" fill="#ffffff" stroke="#3e4954" stroke-width="1"/>
+<polyline points="620,375 620,404" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="610" y="366" fill="#20242b" font-size="10.8" font-family="Arial, sans-serif" text-anchor="end">R2</text>
+<circle cx="620" cy="321" r="2.05" fill="#90355a" stroke="#90355a" stroke-width="1.45"/>
+<circle cx="620" cy="404" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="850,196 850,225" fill="none" stroke="#994e25" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="850,259 850,300" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="850" cy="242" r="17" fill="#ffffff" stroke="#3e4954" stroke-width="1.45"/>
+<text x="850" y="247" fill="#20242b" font-size="14" font-family="Georgia, Times New Roman, serif" text-anchor="middle" font-weight="bold">M</text>
+<text x="823" y="235" fill="#20242b" font-size="13" font-family="Arial, sans-serif" text-anchor="end" font-weight="bold">M2 Alkali</text>
+<text x="823" y="252" fill="#526174" font-size="11" font-family="Arial, sans-serif" text-anchor="end">DC pump</text>
+<text x="855" y="218" fill="#994e25" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="start">+</text>
+<text x="855" y="271" fill="#20242b" font-size="11" font-family="Georgia, Times New Roman, serif" text-anchor="start">−</text>
+<polyline points="893,196 893,228" fill="none" stroke="#994e25" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="886,227 900,227" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="886,245 900,245 893,227" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="893,245 893,277 850,277" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="884" y="241" fill="#20242b" font-size="10.5" font-family="Arial, sans-serif" text-anchor="end" font-weight="bold">D2</text>
+<circle cx="850" cy="196" r="2.05" fill="#994e25" stroke="#994e25" stroke-width="1.45"/>
+<circle cx="893" cy="196" r="2.05" fill="#994e25" stroke="#994e25" stroke-width="1.45"/>
+<circle cx="850" cy="277" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="850,300 842,300 842,311" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="842,316 842,326" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="842,331 842,341 850,341 850,404" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="846,321 860,321 860,341 850,341" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polygon points="845,321 850.5,318.5 850.5,323.5" fill="#3e4954" stroke="#3e4954" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="835,302 835,338" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="866" y="306" fill="#20242b" font-size="13" font-family="Arial, sans-serif" text-anchor="start" font-weight="bold">Q2</text>
+<text x="866" y="349" fill="#526174" font-size="10.5" font-family="Arial, sans-serif" text-anchor="start">NMOS</text>
+<text x="855" y="293" fill="#526174" font-size="9.5" font-family="Arial, sans-serif" text-anchor="start">D</text>
+<text x="854" y="358" fill="#526174" font-size="9.5" font-family="Arial, sans-serif" text-anchor="start">S</text>
+<text x="830" y="311" fill="#526174" font-size="9.5" font-family="Arial, sans-serif" text-anchor="end">G</text>
+<circle cx="850" cy="341" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<circle cx="850" cy="404" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="714,321 751,321" fill="none" stroke="#90355a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="751" y="317" width="36" height="8" fill="#ffffff" stroke="#90355a" stroke-width="1"/>
+<polyline points="787,321 835,321" fill="none" stroke="#90355a" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="714" cy="321" r="2.35" fill="#ffffff" stroke="#90355a" stroke-width="1.45"/>
+<text x="714" y="311" fill="#90355a" font-size="12" font-family="Arial, sans-serif" text-anchor="start" font-weight="bold">ALKALI</text>
+<text x="769.0" y="307" fill="#20242b" font-size="10.8" font-family="Arial, sans-serif" text-anchor="middle">R3</text>
+<polyline points="805,321 805,351" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="801" y="351" width="8" height="24" fill="#ffffff" stroke="#3e4954" stroke-width="1"/>
+<polyline points="805,375 805,404" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="795" y="366" fill="#20242b" font-size="10.8" font-family="Arial, sans-serif" text-anchor="end">R4</text>
+<circle cx="805" cy="321" r="2.05" fill="#90355a" stroke="#90355a" stroke-width="1.45"/>
+<circle cx="805" cy="404" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<circle cx="914" cy="404" r="2.05" fill="#3e4954" stroke="#3e4954" stroke-width="1.45"/>
+<polyline points="914,404 914,414" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="905,414 923,414" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="908,418 920,418" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="911,422 917,422" fill="none" stroke="#3e4954" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="665" y="424" fill="#526174" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="middle">Common ground at supply negative</text>
+<polyline points="40,442 920,442" fill="none" stroke="#8e9ca7" stroke-width="0.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="462" fill="#20242b" font-size="12" font-family="Georgia, Times New Roman, serif" text-anchor="start" font-weight="bold">Pump driver specification</text>
+<text x="40" y="480" fill="#20242b" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="start">R1/R3 are gate resistors. R2/R4 pull the gates low at reset.</text>
+<text x="40" y="497" fill="#526174" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="start">Resistor values, driver parts, and pump pin assignments are pending.</text>
+<text x="505" y="462" fill="#20242b" font-size="12" font-family="Georgia, Times New Roman, serif" text-anchor="start" font-weight="bold">Pump supply and protection</text>
+<text x="505" y="480" fill="#20242b" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="start">Confirm the pump voltage and stall current from the lab hardware.</text>
+<text x="505" y="497" fill="#526174" font-size="11.5" font-family="Georgia, Times New Roman, serif" text-anchor="start">Each flyback diode’s banded end connects to +VPUMP.</text>
+<text x="40" y="522" fill="#526174" font-size="8.5" font-family="Georgia, Times New Roman, serif" text-anchor="start">Arduino Uno R3 pinout, DFRobot SEN0161 wiring guide, Group 17 proposal</text>
+<text x="920" y="522" fill="#526174" font-size="8.5" font-family="Georgia, Times New Roman, serif" text-anchor="end">8</text>
+</svg>
