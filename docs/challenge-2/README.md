@@ -1,0 +1,45 @@
+# Challenge 2 handover
+
+UCL ENGF0001 Engineering Challenges 2026/27, CS–EEE, Group 17. Checked 1 December 2026 (term Week 8). The course scenario is BCG vaccine manufacturing in Uganda. The deliverables here are the connected controller for the water-based teaching rig and a detector that analyses the course's separate simulator stream.
+
+| Start with | What it covers |
+| --- | --- |
+| [Group 17 proposal PDF](../Group-17-Proposal.pdf) | Team design and subsystem diagrams, plus the Uno pH circuit added to the repo on 30 November. |
+| [Build and test guide](build.md) | Hardware assumptions, bring-up, calibration, software interfaces, tests, and evidence for all physical subsystems. |
+| [Simulator anomaly detection](anomaly-detection.md) | MQTT access and payload, training and evaluation, metrics and live demo. |
+| [Assessment and demo](assessment.md) | Deadlines, what the team needs to show, report structure, and coursework links. |
+| [Course sources](sources.md) | Moodle links to specifications, workshop tasks, handouts, rubrics and supporting references. |
+
+## Requirements and proposed defaults
+
+| Subsystem | UCL requirement | Group 17 proposal |
+| --- | --- | --- |
+| Heating | Adjustable 25–35 °C, held within ±0.5 °C. Inlet-water assumption 10–20 °C. | Start at 30 °C. Thermistor divider, PI control with anti-windup and a bounded heater output. |
+| Stirring | Adjustable 500–1,500 RPM, held within ±20 RPM. | Hall gearmotor, start at 600 RPM, proposed range 500–1,000 RPM. Compare the measured loaded range with the full course requirement. |
+| pH | Adjustable pH 3–7, default 5. The course specification gives no numeric tolerance. | Conditioned analog probe and separate acid/alkali pumps. Dose once, wait for mixing and measure again. |
+| Connectivity and UI | Monitor and log all three measurements and change all three setpoints during operation. | Nano ESP32 controls the rig locally. ESP32 DevKitC relays over Wi-Fi/MQTT. Node-RED and FlowFuse Dashboard show readings, trends, applied setpoints and status. |
+| Anomaly detection | Train on `nofaults`, evaluate on `single_fault` second by second, and demonstrate live. | Laptop detector uses fixed healthy medians/spreads, measures deviations and actuator effort, and raises an alarm from the largest feature score. |
+
+[Design specification, p. 4](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105523) · [Calibration and testing, pp. 2, 6–8](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105564) · [Simulator brief, pp. 2–4](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9461201) · [Proposal PDF, slides 1–8](../Group-17-Proposal.pdf)
+
+The course asks the team to justify its chosen operating setpoints. The proposal's 30 °C and 600 RPM are initial test settings.
+
+## Evidence available on 1 December
+
+| Area | Evidence available | Still to confirm or collect |
+| --- | --- | --- |
+| Team design | [Proposal and circuit slide](../Group-17-Proposal.pdf) and [system diagram](../system-architecture.svg). The repo PDF includes a later Uno circuit slide. | Exact as-built board allocation, integrated pin map, final component values and current subsystem owners. The revision of the deck attached to the Moodle submission was not verified. |
+| Stirrer | [Nano ESP32 serial-controlled starter](../../firmware/Stirrer/Stirrer.ino). On 30 November the board enumerated for serial and DFU after reseating. The checked-in sketch compiled locally for `esp32:esp32:nano_nora` using core 4.0.0 on 1 December. | Successful upload and powered bench test, checked Hall signal level, tachometer calibration, speed range under load and tuned response. |
+| pH | Uno R3 bench schematic in the proposal and [wiring notes on the pH branch](https://github.com/Infosuii/Bioreactor/blob/851d3ad/docs/ph-probe-circuit.md). | Fitted pump ratings, drive circuit and pin numbers, raw ADC/reference pairs, validated calibration and checks with the actual controller board. |
+| Heating | Proposal diagram, nominal power calculation and controller plan. | Fitted heater and thermistor, circuit and cutoff parameters, calibration, temperature tracking plots and full-system test. |
+| Gateway and dashboard | Proposal architecture and expected data flow. | Team firmware and dashboard/logger files, one agreed wire and message format, and an end-to-end command and telemetry log. |
+| Simulator detector | A read-only check on 18 November received seven valid messages on each of the four topics at about 1 Hz. | Detector implementation, clean training capture, labelled evaluation, fault timeline and live demo run. |
+
+Open items describe evidence available for the handover. Work done elsewhere can be recorded here with a link to the actual code, circuit, or test log.
+
+## Integration order
+
+1. Compare the kits and each teammate's current work. Write down the exact boards and parts, who owns each subsystem, and which firmware revision goes with each circuit.
+2. Bring up one sensor or actuator at a time and save calibration data. Run local loop tests with independent references before combining loops.
+3. Agree the Nano–gateway interface and prove one dashboard setpoint round trip. Then connect all three controls and capture an integrated run. Keep the detector work moving in parallel using the simulator.
+4. Give each demo and report owner a repeatable run, a plot or trace and the raw data behind it. Record the gap if a fitted component cannot meet a target.

@@ -1,0 +1,1 @@
+Read [AGENTS.md](../AGENTS.md) and the [Group 17 Challenge 2 handover](../docs/challenge-2/README.md) before proposing changes. Use the relevant subsystem and Moodle references linked from the handover.
