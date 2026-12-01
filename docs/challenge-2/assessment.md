@@ -11,7 +11,7 @@ Dates are London time. The current Moodle activity and assessment pages are the 
 | Individual IPAC peer assessment | Wednesday 23 December 2026, 14:00. Each team member completes it using their team's criteria. | [Assessment section and IPAC tool](https://moodle.ucl.ac.uk/course/view.php?id=60805&section=48#tabs-tree-start) |
 | Team Proposal Presentation (10%) | Week 5 milestone. Group 17's proposal slides and teamwork criteria showed as submitted when checked on 18 November. | [Proposal activity](https://moodle.ucl.ac.uk/mod/assign/view.php?id=9105614) · [Proposal rubric](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105613) · [Criteria activity](https://moodle.ucl.ac.uk/mod/assign/view.php?id=9105605) |
 
-The Week 10 page confirmed the demo date. Use the current instructions and confirm Group 17's slot and room with the teaching team if the schedule file shows an older year. The MCP listed the demo and report rubric files, and its download calls failed during this review. Check the files in Moodle for exact timing and rubric wording.
+The current Week 10 page gives **Monday 14 December 2026**. The linked slot sheet is dated **Monday 8 December 2025**, and the linked instructions also say Monday 8 December. Confirm the current time and room with the teaching team. The older instructions specify 10 minutes to set up, a 20-minute live demo and viva, and five minutes to pack away. Use these timings for rehearsal until the current format is confirmed. [Week 10](https://moodle.ucl.ac.uk/course/view.php?id=60805&section=47#tabs-tree-start) · [Slot sheet](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105597) · [Demo instructions](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105596)
 
 The Week 5 proposal called for the project context, an overall block diagram, four subsystem diagrams, a flowchart for the fifth and team roles. The proposal rubric weights problem understanding, the proposal, communication and technical content equally. The repository PDF contains the team design and the later Uno pH circuit slide. [Proposal guidelines](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105551) · [Proposal rubric](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105613) · [Group 17 proposal](../Group-17-Proposal.pdf)
 
@@ -19,9 +19,13 @@ The Week 5 proposal called for the project context, an overall block diagram, fo
 
 For rehearsal, assign an operator for the dashboard, someone to run the rig and explain the local loops, and someone to run and explain the detector. Practise changing each target while the controller is running, showing the applied value and measurement history. The course wants evidence of performance against the specification, so have calibration and setpoint response plots ready when a response takes longer than the live slot. Run the detector live on the separate feed. Use the labelled timeline and confusion counts to explain measured performance.
 
+The linked demo rubric gives all marks to technical content, assessed by how well the prototype meets its requirements. Prepare every team member to explain any part of the integrated system. [Demo rubric](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105618)
+
 ## Team report
 
-The Moodle assessment section limits the report to **nine pages excluding references and appendices**. A local copy of the template refers to ten pages and has inconsistent wording about the title page. Keep within the Moodle limit and confirm title-page treatment with the teaching team if it affects the submission.
+The Moodle assessment section limits the report to **nine pages excluding references and appendices**. The linked template refers to ten pages and has inconsistent wording about the title page. Keep within the Moodle limit and confirm title-page treatment with the teaching team if it affects the submission.
+
+The final report rubric has five equally weighted criteria (20% each) covering the design process, design solution, technical clarity, analysis and testing, and communication. Explain how decisions address requirements and how measured results changed the design. [Final report rubric](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105623)
 
 1. **Introduction.** Describe the challenge, the intended role of the rig and the requirements. Include a diagram of the system as built and list team/section authors as the template requests.
 2. **Five subsystem sections.** Give the purpose, circuit or software design, interfaces, what the team built, changes from the proposal, test method and measured evidence. Refer to captioned figures in the text and label axes and units.
