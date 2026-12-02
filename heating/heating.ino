@@ -15,10 +15,16 @@
     stop-heating              -> heater OFF, thermostat paused
   Extra commands:
     status | raw | target-reached | reset-fault | stream-on | stream-off | help
+  Calibration (saved in flash, survives power-off):
+    calibrate <thermometer C>   thermistor and lab thermometer in the same water, heater off, reading
+                                settled. 1st point = offset fix. 2nd point (>= 5 C away) = offset + gain fix.
+    calibration                 show saved points
+    calibrate-clear             remove calibration
 */
 
 #include <Arduino.h>
 #include <math.h>
+#include <Preferences.h>
 
 // ============================ PINS ==================================================
 const int THERMISTOR_PIN = A0;
@@ -58,13 +64,21 @@ bool  thermostatEnabled  = true;
 bool  streaming          = true;
 bool  awaitingSetpoint   = false;
 bool  sensorValid        = false;
-float temperatureC       = NAN;
+float temperatureC       = NAN;     // calibrated
+float rawTemperatureC    = NAN;     // straight from the thermistor maths
 unsigned long heaterOnSince = 0;
 float tempAtHeaterOn        = 0;
 unsigned long lastControl = 0, lastStream = 0;
 String rxLine;
 
 const char CMD_CHANGE[] = "change-temperature";
+
+// ---- calibration ----
+const float CAL_MIN_SPAN_C = 5.0;   // 2nd point must be at least this far from the 1st
+Preferences prefs;
+int   calCount  = 0;                // 0 = none, 1 = offset only, 2 = offset + gain
+float calRaw[2] = {0, 0};           // what the sensor said
+float calRef[2] = {0, 0};           // what the lab thermometer said
 
 // ============================ HELPERS ===============================================
 const char *faultName() {
@@ -102,9 +116,30 @@ float readTemperatureC(bool &valid) {
   return tC;
 }
 
+float correctTemperature(float raw) {
+  if (calCount == 1) return raw + (calRef[0] - calRaw[0]);
+  if (calCount == 2) return calRef[0] + (raw - calRaw[0]) * (calRef[1] - calRef[0]) / (calRaw[1] - calRaw[0]);
+  return raw;
+}
+
+void saveCalibration() {
+  prefs.putInt("n", calCount);
+  prefs.putFloat("r0", calRaw[0]); prefs.putFloat("f0", calRef[0]);
+  prefs.putFloat("r1", calRaw[1]); prefs.putFloat("f1", calRef[1]);
+}
+
+void loadCalibration() {
+  calCount = prefs.getInt("n", 0);
+  if (calCount < 0 || calCount > 2) calCount = 0;
+  calRaw[0] = prefs.getFloat("r0", 0); calRef[0] = prefs.getFloat("f0", 0);
+  calRaw[1] = prefs.getFloat("r1", 0); calRef[1] = prefs.getFloat("f1", 0);
+  if (calCount == 2 && fabs(calRaw[1] - calRaw[0]) < CAL_MIN_SPAN_C) calCount = 1;   // corrupt guard
+}
+
 // ============================ CONTROL LOOP ==========================================
 void runControl() {
-  temperatureC = readTemperatureC(sensorValid);
+  rawTemperatureC = readTemperatureC(sensorValid);
+  temperatureC    = sensorValid ? correctTemperature(rawTemperatureC) : NAN;
 
   if (sensorValid && temperatureC >= OVER_TEMP_C) fault = FAULT_OVERTEMP;
 
@@ -149,6 +184,27 @@ void applySetpoint(const String &s) {
   Serial.printf("OK setpoint=%.2f\n", setpointC);
 }
 
+void applyCalibration(String arg) {
+  arg.trim();
+  char *end;
+  float ref = strtof(arg.c_str(), &end);
+  if (arg.length() == 0 || end == arg.c_str() || isnan(ref) || ref < 0 || ref > 100) {
+    Serial.println("ERR usage: calibrate <lab thermometer temperature in C>");
+    return;
+  }
+  if (!sensorValid) { Serial.println("ERR sensor"); return; }
+
+  float raw = rawTemperatureC;
+  if (calCount == 1 && fabs(raw - calRaw[0]) >= CAL_MIN_SPAN_C) {
+    calRaw[1] = raw; calRef[1] = ref; calCount = 2;      // second point -> offset + gain
+  } else {
+    calRaw[0] = raw; calRef[0] = ref; calCount = 1;      // first point (or restart / replace point 1)
+  }
+  saveCalibration();
+  Serial.printf("OK point saved: sensor %.2f C = thermometer %.2f C | mode: %s\n", raw, ref,
+                calCount == 2 ? "2-point (offset+gain)" : "1-point (offset)");
+}
+
 void handleCommand(String cmd) {
   cmd.trim();
   cmd.toLowerCase();
@@ -176,12 +232,22 @@ void handleCommand(String cmd) {
     Serial.println(inBand ? "TRUE" : "FALSE");
   } else if (cmd == "status") {
     printStatus();
+  } else if (cmd == "calibrate-clear") {
+    calCount = 0;
+    saveCalibration();
+    Serial.println("OK calibration-cleared");
+  } else if (cmd == "calibration") {
+    Serial.printf("Calibration points: %d\n", calCount);
+    for (int i = 0; i < calCount; i++) Serial.printf("  sensor %.2f C = thermometer %.2f C\n", calRaw[i], calRef[i]);
+  } else if (cmd.startsWith("calibrate")) {
+    applyCalibration(cmd.substring(9));
   } else if (cmd == "raw") {                      // debug: raw A0 voltage and thermistor resistance
     uint32_t sum = 0;
     for (int i = 0; i < ADC_SAMPLES; i++) { sum += analogReadMilliVolts(THERMISTOR_PIN); delayMicroseconds(200); }
     float mv = (float)sum / ADC_SAMPLES;
     Serial.printf("A0 = %.0f mV | thermistor = %.0f ohm (expect ~10000 ohm and ~1650 mV at 25 C)\n",
                   mv, R_FIXED_OHMS * mv / (VREF_MV - mv));
+    Serial.printf("Uncorrected: %.2f C | Calibrated: %.2f C\n", rawTemperatureC, temperatureC);
   } else if (cmd == "reset-fault") {
     fault = FAULT_NONE;
     Serial.println("OK fault-cleared");
@@ -189,7 +255,8 @@ void handleCommand(String cmd) {
   else if (cmd == "stream-off")   { streaming = false; Serial.println("OK"); }
   else if (cmd == "help") {
     Serial.println("change-temperature [value] | temperature-check | start-heating | stop-heating |");
-    Serial.println("target-reached | status | raw | reset-fault | stream-on | stream-off");
+    Serial.println("target-reached | status | raw | calibrate <C> | calibration | calibrate-clear |");
+    Serial.println("reset-fault | stream-on | stream-off");
   } else {
     Serial.println("ERR unknown-command");
   }
@@ -215,6 +282,9 @@ void setup() {
   Serial.setTxTimeoutMs(0);                      // never stall the control loop if no monitor is open
   unsigned long t0 = millis();
   while (!Serial && millis() - t0 < 2000) delay(10);
+
+  prefs.begin("heatcal", false);
+  loadCalibration();
 
   runControl();
   lastControl = lastStream = millis();
