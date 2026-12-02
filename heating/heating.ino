@@ -2,22 +2,24 @@
   Bioreactor heating subsystem - Arduino Nano ESP32
   Based on UCL-CSEEE-Team6/bioreactor /heating (thermistor+heating, dec 3 code thermi)
 
-  Hardware (see circuit diagram):
+  Bench wiring assumptions. Confirm them against the revised circuit before energising:
     A0  <- node T : 3V3 - R1(10k) - node T - NTC(10k) - GND, C1 100nF across the NTC
     D9  -> MCP6281 comparator (+IN, 1.65 V reference on -IN) -> R6 -> IRLB8748 gate
            D9 HIGH = heater ON, D9 LOW = heater OFF (pulled low by R5 at boot)
     Heater (3 ohm, 30 W) is on the +9 V bench supply. Bench PSU GND must be tied to Nano GND.
 
   Serial (USB-C, 9600 baud, line ending = Newline). Same commands as the repo:
-    change-temperature        then send the value on the next line (or: change-temperature 30)
+    change-temperature        then send 25–35 C on the next line (or: change-temperature 30)
     temperature-check         -> prints the temperature in C
-    start-heating             -> thermostat ON (heater regulates around the setpoint)
-    stop-heating              -> heater OFF, thermostat paused
+    start-heating             -> enable the thermostat after a valid sensor check
+    stop-heating              -> switch the heater off and disable the thermostat
+    Heating is off at startup. Reset a fault before sending start-heating again.
   Extra commands:
     status | raw | target-reached | reset-fault | stream-on | stream-off | help
   Calibration (saved in flash, survives power-off):
     calibrate <thermometer C>   thermistor and lab thermometer in the same water, heater off, reading
-                                settled. 1st point = offset fix. 2nd point (>= 5 C away) = offset + gain fix.
+                                settled. The first point sets the offset. For the second point, the raw
+                                and reference values must move at least 5 C in the same direction.
     calibration                 show saved points
     calibrate-clear             remove calibration
 */
@@ -43,11 +45,12 @@ const float ADC_MIN_MV  = 80.0;       // below  -> thermistor shorted / wire to 
 const float ADC_MAX_MV  = 3100.0;     // above  -> thermistor open / wire off
 
 // ============================ CONTROL ===============================================
-float setpointC = 29.25;                    // default: heater ON at <=28.0, OFF at >=30.5 (as in repo)
-const float HYSTERESIS_C   = 1.25;
-const float SETPOINT_MIN_C = 20.0;
-const float SETPOINT_MAX_C = 38.0;
-const float OVER_TEMP_C    = 42.0;          // hard cut-off, latches a fault
+float setpointC = 29.25;
+const float HYSTERESIS_C   = 0.25;          // initial switching band for bench tuning
+const float TARGET_TOLERANCE_C = 0.5;      // course hold tolerance
+const float SETPOINT_MIN_C = 25.0;
+const float SETPOINT_MAX_C = 35.0;
+const float OVER_TEMP_C    = 42.0;          // software cutoff on raw or corrected temperature
 
 const unsigned long NO_RISE_TIMEOUT_MS = 5UL * 60UL * 1000UL;  // heater on this long...
 const float         NO_RISE_DELTA_C    = 0.5;                  // ...with less rise than this -> fault
@@ -56,11 +59,13 @@ const unsigned long CONTROL_PERIOD_MS = 250;
 const unsigned long STREAM_PERIOD_MS  = 1000;
 
 // ============================ STATE =================================================
-enum Fault { FAULT_NONE, FAULT_SENSOR, FAULT_OVERTEMP, FAULT_NO_RISE };
+enum Fault { FAULT_NONE, FAULT_SENSOR, FAULT_CALIBRATION, FAULT_OVERTEMP, FAULT_NO_RISE };
+Fault checkSafety();
+void latchFault(Fault nextFault);
 
 Fault fault              = FAULT_NONE;
 bool  heaterOn           = false;
-bool  thermostatEnabled  = true;
+bool  thermostatEnabled  = false;
 bool  streaming          = true;
 bool  awaitingSetpoint   = false;
 bool  sensorValid        = false;
@@ -70,20 +75,33 @@ unsigned long heaterOnSince = 0;
 float tempAtHeaterOn        = 0;
 unsigned long lastControl = 0, lastStream = 0;
 String rxLine;
+bool discardingLine = false;
+const size_t MAX_SERIAL_LINE = 64;
 
 const char CMD_CHANGE[] = "change-temperature";
 
 // ---- calibration ----
-const float CAL_MIN_SPAN_C = 5.0;   // 2nd point must be at least this far from the 1st
+const float CAL_MIN_SPAN_C = 5.0;
+const char CALIBRATION_KEY[] = "cal-v1";
+struct Calibration {
+  uint32_t count;  // 0 = none, 1 = offset, 2 = offset and gain
+  float raw[2];
+  float reference[2];
+};
+
+bool isCalibrationValid(const Calibration &candidate);
+bool saveCalibration(const Calibration &candidate);
+
 Preferences prefs;
-int   calCount  = 0;                // 0 = none, 1 = offset only, 2 = offset + gain
-float calRaw[2] = {0, 0};           // what the sensor said
-float calRef[2] = {0, 0};           // what the lab thermometer said
+Calibration calibration{};
+bool storageReady = false;
+bool calibrationReady = false;
 
 // ============================ HELPERS ===============================================
 const char *faultName() {
   switch (fault) {
-    case FAULT_SENSOR:   return "SENSOR";
+    case FAULT_SENSOR:      return "SENSOR";
+    case FAULT_CALIBRATION: return "CALIBRATION";
     case FAULT_OVERTEMP: return "OVERTEMP";
     case FAULT_NO_RISE:  return "NO_TEMP_RISE";
     default:             return "NONE";
@@ -97,6 +115,20 @@ void setHeater(bool on, float t) {
   if (on) { heaterOnSince = millis(); tempAtHeaterOn = t; }
 }
 
+void stopHeating() {
+  thermostatEnabled = false;
+  setHeater(false, temperatureC);
+}
+
+void latchFault(Fault nextFault) {
+  if (fault == FAULT_NONE || nextFault == FAULT_OVERTEMP) fault = nextFault;
+  stopHeating();
+}
+
+bool isRawTemperatureValid(float value) {
+  return value > -10.0f && value < 120.0f;
+}
+
 // Averaged, calibrated ADC reading -> temperature in C. valid=false on a bad reading.
 float readTemperatureC(bool &valid) {
   uint32_t sum = 0;
@@ -105,52 +137,97 @@ float readTemperatureC(bool &valid) {
     delayMicroseconds(200);
   }
   float mv = (float)sum / ADC_SAMPLES;
-  if (mv < ADC_MIN_MV || mv > ADC_MAX_MV) { valid = false; return NAN; }
+  if (mv <= ADC_MIN_MV || mv >= ADC_MAX_MV) { valid = false; return NAN; }
 
   // NTC to GND:  V = Vref * Rt / (R1 + Rt)   ->   Rt = R1 * V / (Vref - V)
   float rt   = R_FIXED_OHMS * mv / (VREF_MV - mv);
   float lnR  = log(rt);
   float tK   = 1.0 / (SH_C1 + SH_C2 * lnR + SH_C3 * lnR * lnR * lnR);
   float tC   = tK - 273.15;
-  valid = (tC > -10.0 && tC < 120.0);
+  valid = isRawTemperatureValid(tC);
   return tC;
 }
 
-float correctTemperature(float raw) {
-  if (calCount == 1) return raw + (calRef[0] - calRaw[0]);
-  if (calCount == 2) return calRef[0] + (raw - calRaw[0]) * (calRef[1] - calRef[0]) / (calRaw[1] - calRaw[0]);
-  return raw;
+bool isCalibrationValid(const Calibration &candidate) {
+  if (candidate.count > 2) return false;
+  for (uint32_t i = 0; i < candidate.count; ++i) {
+    const float reference = candidate.reference[i];
+    if (!isRawTemperatureValid(candidate.raw[i]) || !(reference >= 0 && reference <= 100)) {
+      return false;
+    }
+  }
+
+  if (candidate.count < 2) return true;
+  const float rawSpan = candidate.raw[1] - candidate.raw[0];
+  const float referenceSpan = candidate.reference[1] - candidate.reference[0];
+  return (rawSpan >= CAL_MIN_SPAN_C && referenceSpan >= CAL_MIN_SPAN_C) ||
+         (rawSpan <= -CAL_MIN_SPAN_C && referenceSpan <= -CAL_MIN_SPAN_C);
 }
 
-void saveCalibration() {
-  prefs.putInt("n", calCount);
-  prefs.putFloat("r0", calRaw[0]); prefs.putFloat("f0", calRef[0]);
-  prefs.putFloat("r1", calRaw[1]); prefs.putFloat("f1", calRef[1]);
+float correctTemperature(float raw) {
+  if (calibration.count == 0) return raw;
+  const float ref0 = calibration.reference[0];
+  if (calibration.count == 1) return raw + (ref0 - calibration.raw[0]);
+
+  const float fraction = (raw - calibration.raw[0]) / (calibration.raw[1] - calibration.raw[0]);
+  return ref0 + fraction * (calibration.reference[1] - ref0);
+}
+
+bool saveCalibration(const Calibration &candidate) {
+  // Save the complete record under one key so a partial update cannot mix points.
+  if (!storageReady || prefs.putBytes(CALIBRATION_KEY, &candidate, sizeof(candidate)) != sizeof(candidate)) {
+    Serial.println("ERR calibration-storage");
+    return false;
+  }
+  calibration = candidate;
+  calibrationReady = true;
+  return true;
 }
 
 void loadCalibration() {
-  calCount = prefs.getInt("n", 0);
-  if (calCount < 0 || calCount > 2) calCount = 0;
-  calRaw[0] = prefs.getFloat("r0", 0); calRef[0] = prefs.getFloat("f0", 0);
-  calRaw[1] = prefs.getFloat("r1", 0); calRef[1] = prefs.getFloat("f1", 0);
-  if (calCount == 2 && fabs(calRaw[1] - calRaw[0]) < CAL_MIN_SPAN_C) calCount = 1;   // corrupt guard
+  calibrationReady = false;
+  storageReady = prefs.begin("heatcal", false);
+  if (!storageReady) return;
+
+  Calibration saved{};
+  if (prefs.isKey(CALIBRATION_KEY)) {
+    if (prefs.getBytes(CALIBRATION_KEY, &saved, sizeof(saved)) != sizeof(saved)) return;
+  } else {
+    // Read valid calibration records written by the earlier sketch.
+    const int count = prefs.getInt("n", prefs.isKey("n") ? -1 : 0);
+    if (count < 0 || count > 2) return;
+    saved.count = count;
+    if (count >= 1) {
+      saved.raw[0] = prefs.getFloat("r0", NAN);
+      saved.reference[0] = prefs.getFloat("f0", NAN);
+    }
+    if (count == 2) {
+      saved.raw[1] = prefs.getFloat("r1", NAN);
+      saved.reference[1] = prefs.getFloat("f1", NAN);
+    }
+  }
+
+  if (isCalibrationValid(saved)) {
+    calibration = saved;
+    calibrationReady = true;
+  }
+}
+
+Fault checkSafety() {
+  rawTemperatureC = readTemperatureC(sensorValid);
+  temperatureC = sensorValid && calibrationReady ? correctTemperature(rawTemperatureC) : NAN;
+
+  if (!sensorValid) return FAULT_SENSOR;
+  if (rawTemperatureC >= OVER_TEMP_C || temperatureC >= OVER_TEMP_C) return FAULT_OVERTEMP;
+  if (!isfinite(temperatureC)) return FAULT_CALIBRATION;
+  return FAULT_NONE;
 }
 
 // ============================ CONTROL LOOP ==========================================
 void runControl() {
-  rawTemperatureC = readTemperatureC(sensorValid);
-  temperatureC    = sensorValid ? correctTemperature(rawTemperatureC) : NAN;
-
-  if (sensorValid && temperatureC >= OVER_TEMP_C) fault = FAULT_OVERTEMP;
-
-  // Latched faults: heater stays off until reset-fault
-  if (fault == FAULT_OVERTEMP || fault == FAULT_NO_RISE) { setHeater(false, temperatureC); return; }
-
-  // Bad sensor reading: heater off, recovers automatically when the reading is valid again
-  if (!sensorValid) { fault = FAULT_SENSOR; setHeater(false, NAN); return; }
-  if (fault == FAULT_SENSOR) fault = FAULT_NONE;
-
-  if (!thermostatEnabled) { setHeater(false, temperatureC); return; }
+  const Fault currentFault = checkSafety();
+  if (currentFault != FAULT_NONE) latchFault(currentFault);
+  if (fault != FAULT_NONE || !thermostatEnabled) return;
 
   // Thermostat with hysteresis
   if (temperatureC <= setpointC - HYSTERESIS_C)      setHeater(true,  temperatureC);
@@ -159,8 +236,7 @@ void runControl() {
   // Heater on for a long time but temperature not rising -> thermistor not in the liquid / heater dead
   if (heaterOn && (millis() - heaterOnSince > NO_RISE_TIMEOUT_MS) &&
       (temperatureC - tempAtHeaterOn < NO_RISE_DELTA_C)) {
-    fault = FAULT_NO_RISE;
-    setHeater(false, temperatureC);
+    latchFault(FAULT_NO_RISE);
   }
 }
 
@@ -171,38 +247,50 @@ void printStatus() {
                 thermostatEnabled ? "ON" : "OFF", faultName());
 }
 
-void applySetpoint(const String &s) {
+bool parseTemperature(const String &text, float &value) {
+  const char *start = text.c_str();
   char *end;
-  float v = strtof(s.c_str(), &end);
-  if (end == s.c_str() || isnan(v)) { Serial.println("ERR bad-value"); return; }
-  if (v < SETPOINT_MIN_C || v > SETPOINT_MAX_C) {
+  value = strtof(start, &end);
+  return end != start && *end == '\0' && isfinite(value);
+}
+
+void applySetpoint(const String &text) {
+  float value;
+  if (!parseTemperature(text, value)) { Serial.println("ERR bad-value"); return; }
+  if (value < SETPOINT_MIN_C || value > SETPOINT_MAX_C) {
     Serial.printf("ERR out-of-range (%.0f to %.0f C)\n", SETPOINT_MIN_C, SETPOINT_MAX_C);
     return;
   }
-  setpointC = v;
-  thermostatEnabled = true;
+  setpointC = value;
   Serial.printf("OK setpoint=%.2f\n", setpointC);
 }
 
 void applyCalibration(String arg) {
   arg.trim();
-  char *end;
-  float ref = strtof(arg.c_str(), &end);
-  if (arg.length() == 0 || end == arg.c_str() || isnan(ref) || ref < 0 || ref > 100) {
+  float reference;
+  if (!parseTemperature(arg, reference) || reference < 0 || reference > 100) {
     Serial.println("ERR usage: calibrate <lab thermometer temperature in C>");
     return;
   }
-  if (!sensorValid) { Serial.println("ERR sensor"); return; }
+  if (thermostatEnabled) { Serial.println("ERR stop-heating before calibration"); return; }
 
-  float raw = rawTemperatureC;
-  if (calCount == 1 && fabs(raw - calRaw[0]) >= CAL_MIN_SPAN_C) {
-    calRaw[1] = raw; calRef[1] = ref; calCount = 2;      // second point -> offset + gain
-  } else {
-    calRaw[0] = raw; calRef[0] = ref; calCount = 1;      // first point (or restart / replace point 1)
+  bool valid;
+  const float raw = readTemperatureC(valid);
+  if (!valid) { Serial.println("ERR sensor"); return; }
+
+  Calibration candidate{};
+  if (calibrationReady && calibration.count == 1) candidate = calibration;
+  const uint32_t point = candidate.count++;
+  candidate.raw[point] = raw;
+  candidate.reference[point] = reference;
+  if (!isCalibrationValid(candidate)) {
+    Serial.println("ERR second raw and reference readings must move at least 5 C in the same direction");
+    return;
   }
-  saveCalibration();
-  Serial.printf("OK point saved: sensor %.2f C = thermometer %.2f C | mode: %s\n", raw, ref,
-                calCount == 2 ? "2-point (offset+gain)" : "1-point (offset)");
+  if (saveCalibration(candidate)) {
+    Serial.printf("OK point saved: sensor %.2f C = thermometer %.2f C | mode: %s\n", raw, reference,
+                  calibration.count == 2 ? "2-point (offset+gain)" : "1-point (offset)");
+  }
 }
 
 void handleCommand(String cmd) {
@@ -210,36 +298,52 @@ void handleCommand(String cmd) {
   cmd.toLowerCase();
   if (cmd.length() == 0) return;
 
+  // A stop command must take precedence over a pending setpoint entry.
+  if (cmd == "stop-heating") {
+    awaitingSetpoint = false;
+    stopHeating();
+    Serial.println("OK heating-disabled");
+    return;
+  }
   if (awaitingSetpoint) { awaitingSetpoint = false; applySetpoint(cmd); return; }
 
-  if (cmd.startsWith(CMD_CHANGE)) {
-    String arg = cmd.substring(strlen(CMD_CHANGE));
+  const size_t changeCommandLength = sizeof(CMD_CHANGE) - 1;
+  if (cmd == CMD_CHANGE ||
+      (cmd.startsWith(CMD_CHANGE) && isspace(static_cast<unsigned char>(cmd[changeCommandLength])))) {
+    String arg = cmd.substring(changeCommandLength);
     arg.trim();
     if (arg.length() == 0) awaitingSetpoint = true;   // value comes on the next line
     else                   applySetpoint(arg);
   } else if (cmd == "temperature-check") {
-    if (sensorValid) Serial.println(temperatureC, 2);
-    else             Serial.println("ERR sensor");
+    if (isfinite(temperatureC)) Serial.println(temperatureC, 2);
+    else Serial.printf("ERR fault=%s\n", faultName());
   } else if (cmd == "start-heating") {
+    const Fault currentFault = checkSafety();
+    if (currentFault != FAULT_NONE) latchFault(currentFault);
+    if (fault != FAULT_NONE) {
+      Serial.printf("ERR fault=%s\n", faultName());
+      return;
+    }
     thermostatEnabled = true;
     Serial.println("OK heating-enabled");
-  } else if (cmd == "stop-heating") {
-    thermostatEnabled = false;
-    setHeater(false, temperatureC);
-    Serial.println("OK heating-disabled");
   } else if (cmd == "target-reached") {
-    bool inBand = sensorValid && fabs(temperatureC - setpointC) <= HYSTERESIS_C;
+    const bool inBand = fault == FAULT_NONE && fabs(temperatureC - setpointC) <= TARGET_TOLERANCE_C;
     Serial.println(inBand ? "TRUE" : "FALSE");
   } else if (cmd == "status") {
     printStatus();
   } else if (cmd == "calibrate-clear") {
-    calCount = 0;
-    saveCalibration();
-    Serial.println("OK calibration-cleared");
+    if (thermostatEnabled) Serial.println("ERR stop-heating before calibration");
+    else if (saveCalibration(Calibration{})) Serial.println("OK calibration-cleared");
   } else if (cmd == "calibration") {
-    Serial.printf("Calibration points: %d\n", calCount);
-    for (int i = 0; i < calCount; i++) Serial.printf("  sensor %.2f C = thermometer %.2f C\n", calRaw[i], calRef[i]);
-  } else if (cmd.startsWith("calibrate")) {
+    if (!calibrationReady) {
+      Serial.println("ERR invalid-calibration");
+      return;
+    }
+    Serial.printf("Calibration points: %lu\n", static_cast<unsigned long>(calibration.count));
+    for (uint32_t i = 0; i < calibration.count; ++i) {
+      Serial.printf("  sensor %.2f C = thermometer %.2f C\n", calibration.raw[i], calibration.reference[i]);
+    }
+  } else if (cmd == "calibrate" || cmd.startsWith("calibrate ") || cmd.startsWith("calibrate\t")) {
     applyCalibration(cmd.substring(9));
   } else if (cmd == "raw") {                      // debug: raw A0 voltage and thermistor resistance
     uint32_t sum = 0;
@@ -249,8 +353,10 @@ void handleCommand(String cmd) {
                   mv, R_FIXED_OHMS * mv / (VREF_MV - mv));
     Serial.printf("Uncorrected: %.2f C | Calibrated: %.2f C\n", rawTemperatureC, temperatureC);
   } else if (cmd == "reset-fault") {
-    fault = FAULT_NONE;
-    Serial.println("OK fault-cleared");
+    stopHeating();
+    fault = checkSafety();
+    if (fault == FAULT_NONE) Serial.println("OK fault-cleared; heating disabled");
+    else Serial.printf("ERR fault=%s\n", faultName());
   } else if (cmd == "stream-on")  { streaming = true;  Serial.println("OK"); }
   else if (cmd == "stream-off")   { streaming = false; Serial.println("OK"); }
   else if (cmd == "help") {
@@ -263,10 +369,26 @@ void handleCommand(String cmd) {
 }
 
 void readSerial() {
-  while (Serial.available() > 0) {
-    char c = (char)Serial.read();
-    if (c == '\n') { handleCommand(rxLine); rxLine = ""; }
-    else if (c != '\r' && rxLine.length() < 64) rxLine += c;
+  // Leave time for the control loop even if input arrives continuously.
+  for (size_t read = 0; read < MAX_SERIAL_LINE && Serial.available(); ++read) {
+    const char ch = static_cast<char>(Serial.read());
+    if (ch == '\r') continue;
+    if (ch == '\n') {
+      if (discardingLine) {
+        awaitingSetpoint = false;
+        Serial.println("ERR invalid-command-line");
+      } else {
+        handleCommand(rxLine);
+      }
+      rxLine = "";
+      discardingLine = false;
+    } else if (!discardingLine) {
+      if (rxLine.length() == MAX_SERIAL_LINE || (ch < ' ' && ch != '\t')) {
+        discardingLine = true;
+      } else {
+        rxLine += ch;
+      }
+    }
   }
 }
 
@@ -283,7 +405,6 @@ void setup() {
   unsigned long t0 = millis();
   while (!Serial && millis() - t0 < 2000) delay(10);
 
-  prefs.begin("heatcal", false);
   loadCalibration();
 
   runControl();
