@@ -23,7 +23,7 @@ Use the [ENGF0001 2026/27 Moodle course](https://moodle.ucl.ac.uk/course/view.ph
 | --- | --- |
 | [Team proposal PDF in the repository](../Group-17-Proposal.pdf) | Slides 1–7 describe design intent across the five subsystems. Slide 8 adds the Uno R3 pH bench circuit. |
 | [System architecture drawing](../system-architecture.svg) | Proposed division between the local controller, gateway, UI/logger and separate simulator detector. |
-| [Stirrer firmware](../../firmware/Stirrer/Stirrer.ino) | Checked-in Nano ESP32 stirrer starter and its actual pin assignments, control loop and serial protocol. |
+| [Stirrer firmware](../../bench/Stirrer/Stirrer.ino) | Checked-in Nano ESP32 stirrer starter and its actual pin assignments, control loop and serial protocol. |
 | [pH probe branch notes](https://github.com/Infosuii/Bioreactor/blob/851d3ad/docs/ph-probe-circuit.md) · [Schematic](https://github.com/Infosuii/Bioreactor/blob/851d3ad/docs/ph-probe-circuit.svg) | Uno/SEN0161 bench circuit and the electrical details that still need checking. |
 
 ## Integration, demo and report

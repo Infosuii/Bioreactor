@@ -56,6 +56,33 @@ class TelemetrySubscriberTest(unittest.TestCase):
         self.now += 5
         self.assertTrue(self.dashboard.snapshot()["stale"])
 
+    def test_disconnect_stale_and_resume_with_a_gap(self):
+        success = SimpleNamespace(is_failure=False)
+        self.subscriber.on_connect(self.client, None, None, success, None)
+        self.subscriber.on_subscribe(self.client, None, 1, [success], None)
+        sample = {"sampled_at": timestamp(self.now), "sequence": 10, "source": "synthetic-i2c",
+                  "readings": {"temperature": 29.8, "stirring": 580, "ph": 6.98},
+                  "targets": {"temperature": 30, "stirring": 600, "ph": 7}}
+        self.receive(sample)
+        self.assertEqual(self.dashboard.snapshot()["mqtt"], "subscribed")
+        self.subscriber.on_disconnect(self.client, None, None, None, None)
+        self.now += 6
+        state = self.dashboard.snapshot()
+        self.assertEqual(state["mqtt"], "disconnected")
+        self.assertTrue(state["stale"])
+        self.assertEqual(state["history"], [sample])
+        self.subscriber.on_connect(self.client, None, None, success, None)
+        self.subscriber.on_subscribe(self.client, None, 2, [success], None)
+        self.receive({**sample, "sampled_at": timestamp(self.now), "sequence": 16})
+        state = self.dashboard.snapshot()
+        self.assertFalse(state["stale"])
+        self.assertEqual(state["mqtt"], "subscribed")
+        self.assertEqual([row["sequence"] for row in state["history"]], [10, 16])
+        self.assertEqual([json.loads(line)["sequence"] for line in self.log.read_text().splitlines()],
+                         [10, 16])
+        self.assertEqual(self.client.subscribe.call_count, 2)
+        self.client.publish.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

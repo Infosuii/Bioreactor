@@ -1,24 +1,28 @@
-# Connected Bioreactor
+# Group 17 water teaching rig
 
-Group 17’s UCL ENGF0001 Engineering Challenges project designs and tests a controller for a water-based teaching rig. The controller measures and adjusts temperature, stirring speed and pH. The dashboard monitors the rig, changes setpoints during operation and records data. A separate course simulator supplies the anomaly-detection exercise.
+Run the laptop demo from the repository root with Python 3.10 or newer. It generates temperature, stirring and pH readings using a separate mock controller process.
 
-**Start with the [Challenge 2 handover](docs/challenge-2/README.md).** It covers the UCL requirements, Group 17’s design, what’s in the repo, and the measurements and decisions still needed. Coding agents can start at [AGENTS.md](AGENTS.md).
+```sh
+python3 dashboard/server.py --mode demo --log /tmp/bioreactor-demo.jsonl
+```
 
-| Reference | Contents |
+Open [the Python dashboard](http://127.0.0.1:8080/). Select Temperature, enter 31.5 °C and request the target. Confirmation appears when the mock controller's telemetry reports the same command ID. You can trace that ID from the request to the acknowledgement and telemetry in the JSON Lines log.
+
+| Location | Use |
 | --- | --- |
-| [Group 17 proposal](docs/Group-17-Proposal.pdf) | System architecture, five subsystem designs and the Uno R3 pH bench circuit. |
-| [Build and test guide](docs/challenge-2/build.md) | Hardware, calibration, firmware, integration and test evidence. |
-| [Simulator anomaly detection](docs/challenge-2/anomaly-detection.md) | Streams, proposed detector, evaluation and live demo. |
-| [Assessment and demo](docs/challenge-2/assessment.md) | Deadlines, demo preparation and the final report. |
-| [Course sources](docs/challenge-2/sources.md) | Moodle specification, kit guides, rubrics and supporting docs. |
-| [Stirrer firmware](firmware/Stirrer/Stirrer.ino) | Serial-controlled Arduino Nano ESP32 starter. |
+| [dashboard/](dashboard/README.md) | Python demo, read-only MQTT subscriber, serial capture view and JSON Lines logger. |
+| [flowfuse/](flowfuse/README.md) | Node-RED dashboard using the Python backend, with simulated targets and read-only MQTT telemetry. |
+| [firmware/](firmware/README.md) | Standalone Nano ESP32 synthetic signal source and DevKitC read-only gateway. |
+| [bench/](bench/README.md) | Earlier standalone hardware sketches and links to dated evidence. |
+| [evidence/](evidence/ph-probe/2026-12-02-buffer-run/README.md) | Uno pH calibration captures and plot from 2 December. |
+| [anomaly/](anomaly/README.md) | Offline replay for the separate ENGF0001 course simulator. |
+| [docs/challenge-2/](docs/challenge-2/README.md) | Course requirements, proposal, build notes and assessment handover. |
 
-## Dashboard
+The Nano sketch generates snapshots without a laptop, gateway or broker. A DevKitC polls it over 3.3 V I²C and relays synthetic readings with MQTT 3.1.1 over TLS. Both dashboards use the Python subscriber, which listens to one telemetry topic and logs accepted samples. Simulated commands travel through the private mock-controller pipes.
 
-The [dashboard setup guide](dashboard/README.md) covers the local telemetry viewer, simulated setpoint requests and timestamped logs.
+The [proposal](docs/Group-17-Proposal.pdf#page=3) shows the intended integrated system. The fitted-board wiring, physical control loops and external broker path still need lab verification. The [firmware guide](firmware/README.md#next-bench-check) gives the next check.
 
-## Proposed system architecture
-
-In the proposal, a Nano ESP32 reads the sensors, runs the local control loops and applies validated setpoints. It communicates over 3.3 V I²C with an ESP32 DevKitC gateway, which exchanges readings and commands over Wi-Fi and MQTT. The dashboard presents readings and the values applied by the local controller. The logger keeps a record of measurements, targets and outputs.
-
-![Proposal architecture showing the local controller, the MQTT gateway, dashboard and logger, and the separate simulator detector](docs/system-architecture.svg)
+```sh
+python3 -m unittest discover -s dashboard -v
+python3 -m unittest discover -s anomaly -v
+```

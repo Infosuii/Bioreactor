@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 from queue import Empty, Queue
+import re
 import subprocess
 import sys
 from threading import Thread
@@ -74,10 +76,19 @@ class MockController:
         self.target_command_ids = {}
         self.feedback_available = True
         self.started = False
+        self.last_command_sequence = 0
 
     def apply(self, command):
         channel, value = command["channel"], command["requested"]
         result = {"id": command["id"], "channel": channel}
+        if not isinstance(command["id"], str) or not re.fullmatch(r"[0-9a-f]{32}", command["id"]):
+            return {**result, "status": "rejected", "reason": "Invalid command ID."}
+        sequence = command.get("sequence")
+        if type(sequence) is not int or sequence <= self.last_command_sequence:
+            return {**result, "status": "rejected", "reason": "Duplicate or out-of-order command."}
+        self.last_command_sequence = sequence
+        if channel not in CHANNELS or type(value) not in (int, float) or not math.isfinite(value):
+            return {**result, "status": "rejected", "reason": "Invalid channel or value."}
         lower, upper = DEMO_LIMITS[channel]
         if not lower <= value <= upper:
             return {**result, "status": "rejected", "reason": f"Demo range is {lower}–{upper}."}

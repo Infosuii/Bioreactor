@@ -1,6 +1,6 @@
 # Group 17 pH and stirrer bench test
 
-`RigBench.ino` reads the pH conditioner and controls the two pumps and the stirrer on an Arduino Nano ESP32. The heater runs on its own board with [heating.ino](../../heating/heating.ino).
+`RigBench.ino` reads the pH conditioner and controls the two pumps and the stirrer on an Arduino Nano ESP32. The heater runs on its own board with [Heating.ino](../Heating/Heating.ino).
 
 ## Wiring
 

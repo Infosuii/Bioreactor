@@ -69,6 +69,8 @@ class Dashboard:
         self.commands = {}
         self.outbox = []
         self.controller_status = "starting"
+        self.mqtt_status = None
+        self.command_sequence = 0
         self.sample_time = None
 
     def _log(self, event, **fields):
@@ -76,7 +78,8 @@ class Dashboard:
             stream.write(json.dumps({"event": event, "recorded_at": timestamp(self.clock()),
                                      **fields}, allow_nan=False) + "\n")
 
-    def _record(self, sampled_at, readings, targets, target_command_ids=None, activity=None):
+    def _record(self, sampled_at, readings, targets, target_command_ids=None, activity=None,
+                sequence=None, source=None):
         if not isinstance(sampled_at, str):
             raise ValueError("Provide a timezone-aware sampled_at timestamp.")
         if sampled_at.endswith("Z"):
@@ -95,6 +98,14 @@ class Dashboard:
             if not all(number(value) for value in values.values()):
                 raise ValueError("Readings and applied targets must be finite numbers.")
         entry = {"sampled_at": timestamp(seconds), "readings": readings, "targets": targets}
+        if sequence is not None:
+            if type(sequence) is not int or not 0 <= sequence < 2**32:
+                raise ValueError("Sequence must be an unsigned 32-bit integer.")
+            entry["sequence"] = sequence
+        if source is not None:
+            if source != "synthetic-i2c":
+                raise ValueError("Unknown telemetry source.")
+            entry["source"] = source
         if activity is not None:
             if (not isinstance(activity, dict) or not activity.keys() <= ACTIVITY_CHANNELS
                     or any(type(active) is not bool for active in activity.values())):
@@ -111,7 +122,12 @@ class Dashboard:
             raise ModeError("External telemetry is available in live mode.")
         with self.lock:
             self._record(payload.get("sampled_at"), payload.get("readings"), payload.get("targets"),
-                         activity=payload.get("activity"))
+                         activity=payload.get("activity"), sequence=payload.get("sequence"),
+                         source=payload.get("source"))
+
+    def set_mqtt_status(self, status):
+        with self.lock:
+            self.mqtt_status = status
 
     def _record_serial(self, lines, source):
         if not lines:
@@ -143,6 +159,8 @@ class Dashboard:
                      "commands": dict(self.commands), "serial": list(self.serial)}
             if self.mode == "demo":
                 state["controller"] = self.controller_status
+            if self.mqtt_status is not None:
+                state["mqtt"] = self.mqtt_status
             return state
 
     def request(self, payload):
@@ -159,8 +177,10 @@ class Dashboard:
             if self.commands.get(channel, {}).get("status") == "pending":
                 raise ValueError("A request for this channel is already pending.")
             command = {"id": uuid4().hex, "channel": channel, "requested": value,
+                       "sequence": self.command_sequence + 1,
                        "status": "pending", "requested_at": timestamp(self.clock())}
             self._log("command_requested", **command)
+            self.command_sequence = command["sequence"]
             self.commands[channel] = command
             self.outbox.append(command)
             return command

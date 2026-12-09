@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
-from mock_controller import MockControllerGateway
+from mock_controller import MockController, MockControllerGateway
 from server import Dashboard, Handler, timestamp
 
 
@@ -85,6 +85,15 @@ class DashboardTest(unittest.TestCase):
         state = demo.snapshot()
         self.assertEqual(state["commands"]["ph"]["status"], "timed_out")
         self.assertEqual(state["history"][-1]["targets"]["ph"], 5)
+
+    def test_mock_rejects_bad_id_and_replayed_commands(self):
+        mock = MockController("normal")
+        command = {"id": "a" * 32, "channel": "temperature", "requested": 31, "sequence": 4}
+        self.assertEqual(mock.apply({**command, "id": "invalid"})["status"], "rejected")
+        self.assertEqual(mock.apply(command)["status"], "accepted")
+        self.assertEqual(mock.apply({**command, "requested": 33})["status"], "rejected")
+        self.assertEqual(mock.apply({**command, "id": "b" * 32, "sequence": 3})["status"], "rejected")
+        self.assertEqual(mock.targets["temperature"], 31)
 
     def test_silent_controller_times_out_with_fresh_telemetry(self):
         demo = self.demo("timeout")

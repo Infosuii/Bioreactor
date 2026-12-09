@@ -113,6 +113,9 @@ function connection() {
   if (!polled) return ["connecting", "Connecting"];
   if (!online) return ["offline", "Dashboard offline"];
   if (state.controller === "disconnected") return ["offline", "Controller disconnected"];
+  if (state.mqtt === "disconnected") return ["offline", "MQTT disconnected"];
+  if (state.mqtt === "subscription failed") return ["offline", "MQTT subscription failed"];
+  if (state.mqtt && state.mqtt !== "subscribed") return ["connecting", "Connecting to MQTT"];
   if (state.stale) return ["degraded", state.history.length ? "Data stale" : "Waiting for telemetry"];
   return ["online", "Receiving readings"];
 }
@@ -142,7 +145,9 @@ function render() {
   announced.set(selected, confirmed ? command.id : null);
 
   showConnection(byId("connection"), ...connection());
-  byId("mode").textContent = demo ? "Demo mode" : state ? "Live telemetry · Read-only" : "Connecting";
+  byId("mode").textContent = demo ? "Demo mode" :
+    latest?.source === "synthetic-i2c" ? "Synthetic I²C telemetry · Read-only" :
+    state ? "Live telemetry · Read-only" : "Connecting";
   byId("mode").dataset.demo = demo;
   showTime(byId("sample-time"), latest?.sampled_at);
 

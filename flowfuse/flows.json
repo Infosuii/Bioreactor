@@ -1,0 +1,267 @@
+[
+  {
+    "id": "water-rig-flow",
+    "type": "tab",
+    "label": "Water rig",
+    "disabled": false
+  },
+  {
+    "id": "rig-tick",
+    "type": "inject",
+    "z": "water-rig-flow",
+    "name": "Poll every second",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "1",
+    "once": true,
+    "onceDelay": 0.2,
+    "payloadType": "date",
+    "x": 140,
+    "y": 80,
+    "wires": [
+      [
+        "rig-get-url"
+      ]
+    ]
+  },
+  {
+    "id": "rig-get-url",
+    "z": "water-rig-flow",
+    "type": "function",
+    "name": "Python state URL",
+    "func": "const port = env.get('WATER_RIG_PORT') || '8080';\nreturn {url: 'http://127.0.0.1:' + port + '/api/state'};",
+    "outputs": 1,
+    "timeout": 0,
+    "x": 345,
+    "y": 80,
+    "wires": [
+      [
+        "rig-get"
+      ]
+    ]
+  },
+  {
+    "id": "rig-get",
+    "type": "http request",
+    "z": "water-rig-flow",
+    "name": "Read Python state",
+    "method": "GET",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "persist": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 565,
+    "y": 80,
+    "wires": [
+      [
+        "rig-state"
+      ]
+    ]
+  },
+  {
+    "id": "rig-state",
+    "type": "function",
+    "z": "water-rig-flow",
+    "name": "Show readings and status",
+    "func": "return {topic: 'state', payload: msg.statusCode === 200 ? msg.payload : null};",
+    "outputs": 1,
+    "timeout": 0,
+    "x": 790,
+    "y": 80,
+    "wires": [
+      [
+        "rig-ui"
+      ]
+    ]
+  },
+  {
+    "id": "rig-ui",
+    "type": "ui-template",
+    "z": "water-rig-flow",
+    "name": "Water rig readings and simulator targets",
+    "group": "rig-group",
+    "page": "",
+    "ui": "",
+    "order": 1,
+    "width": 0,
+    "height": 0,
+    "head": "",
+    "format": "<template>\n  <section class=\"water-rig\">\n    <p role=\"status\">{{ connection }}</p>\n    <p v-if=\"latest\">Last sample {{ new Date(latest.sampled_at).toLocaleTimeString() }}\n      <span v-if=\"latest.sequence !== undefined\"> · Sequence {{ latest.sequence }}</span>\n    </p>\n    <table>\n      <thead><tr><th>Channel</th><th>Reading</th><th>Reported target</th><th>Recent readings</th></tr></thead>\n      <tbody>\n        <tr v-for=\"(label, key) in channels\" :key=\"key\">\n          <th scope=\"row\">{{ label }}</th>\n          <td>{{ value(latest?.readings[key]) }}</td>\n          <td>{{ value(latest?.targets[key]) }}</td>\n          <td>\n            <svg v-if=\"state?.history.length > 1\" width=\"130\" height=\"34\" viewBox=\"0 0 130 34\"\n                 role=\"img\" :aria-label=\"label + ' trend over the last minute'\">\n              <polyline :points=\"points(key)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" />\n            </svg>\n          </td>\n        </tr>\n      </tbody>\n    </table>\n    <form v-if=\"state?.mode === 'demo'\" @submit.prevent=\"requestTarget\">\n      <label>Channel <select v-model=\"channel\">\n        <option v-for=\"(label, key) in channels\" :key=\"key\" :value=\"key\">{{ label }}</option>\n      </select></label>\n      <label>Target <input type=\"number\" v-model=\"target\" step=\"any\" required /></label>\n      <button :disabled=\"state.stale || state.controller !== 'connected' || waiting || requestedId || command?.status === 'pending'\">\n        Request target\n      </button>\n    </form>\n    <p v-if=\"feedback\" role=\"status\">{{ feedback }}</p>\n  </section>\n</template>\n<script>\nexport default {\n  data() {\n    return {\n      state: null, channel: 'temperature', target: null, error: '', waiting: false, requestedId: null, requestedChannel: null,\n      channels: {temperature: 'Temperature (°C)', stirring: 'Stirring (RPM)', ph: 'pH'}\n    }\n  },\n  computed: {\n    latest() { return this.state?.history.at(-1) },\n    command() { return this.state?.commands[this.channel] },\n    connection() {\n      if (!this.state) return 'Waiting for the Python backend'\n      const mode = this.state.mode === 'demo' ? 'Simulator' :\n        this.latest?.source === 'synthetic-i2c' ? 'Synthetic I²C telemetry · Read-only' : 'Telemetry · Read-only'\n      const status = this.state.controller === 'disconnected' ? 'Controller disconnected' :\n        this.state.mqtt && this.state.mqtt !== 'subscribed' ? 'MQTT ' + this.state.mqtt :\n        this.state.stale ? 'Waiting for fresh readings' : 'Receiving readings'\n      return mode + ' · ' + status\n    },\n    feedback() {\n      if (this.error) return this.error\n      const command = this.command\n      if (this.waiting || command?.status === 'pending' ||\n          (this.channel === this.requestedChannel && this.requestedId && command?.id !== this.requestedId)) return 'Waiting for controller acknowledgement'\n      if (!command) return ''\n      if (command.status !== 'accepted') return command.reason\n      return !this.state.stale && this.latest?.target_command_ids?.[this.channel] === command.id\n        ? 'Target confirmed in telemetry: ' + command.applied\n        : 'Acknowledged; awaiting fresh telemetry confirmation'\n    }\n  },\n  watch: {\n    msg(message) {\n      if (message.topic === 'state') {\n        this.state = message.payload\n        if (this.state?.commands[this.requestedChannel]?.id === this.requestedId) this.requestedId = null\n      }\n      if (message.topic === 'request-result') {\n        this.error = message.payload.error || ''\n        this.waiting = false\n        const reply = message.payload\n        this.requestedChannel = reply.channel\n        this.requestedId = this.state?.commands[reply.channel]?.id !== reply.id ? reply.id : null\n      }\n    }\n  },\n  methods: {\n    value(number) { return typeof number === 'number' ? number.toFixed(2) : '—' },\n    points(key) {\n      const history = this.state.history\n      const end = new Date(history.at(-1).sampled_at).getTime()\n      const window = history.filter(row => end - new Date(row.sampled_at).getTime() <= 60000)\n      const values = window.map(row => row.readings[key])\n      const low = Math.min(...values), high = Math.max(...values)\n      return window.map((row, i) => {\n        const age = end - new Date(row.sampled_at).getTime()\n        const y = high === low ? 17 : 32 - 30 * (values[i] - low) / (high - low)\n        return (130 * (1 - age / 60000)) + ',' + y\n      }).join(' ')\n    },\n    requestTarget() {\n      if (this.target === null || this.target === '' || !Number.isFinite(Number(this.target))) return\n      this.error = ''\n      this.waiting = true\n      this.requestedId = null\n      this.send({payload: {channel: this.channel, value: Number(this.target)}})\n    }\n  }\n}\n</script>\n<style>\n.water-rig table { width: 100%; text-align: left; border-collapse: collapse; }\n.water-rig th, .water-rig td { padding: .45rem; border-bottom: 1px solid #8885; }\n.water-rig form { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; align-items: center; }\n.water-rig input, .water-rig select, .water-rig button { padding: .35rem; border: 1px solid currentColor; border-radius: .25rem; }\n.water-rig svg { display: block; max-width: 100%; }\n</style>",
+    "storeOutMessages": false,
+    "passthru": false,
+    "resendOnRefresh": true,
+    "templateScope": "local",
+    "x": 630,
+    "y": 160,
+    "wires": [
+      [
+        "rig-prepare"
+      ]
+    ]
+  },
+  {
+    "id": "rig-prepare",
+    "type": "function",
+    "z": "water-rig-flow",
+    "name": "Simulator request",
+    "func": "const {channel, value} = msg.payload ?? {};\nif (!['temperature', 'stirring', 'ph'].includes(channel) || !Number.isFinite(value)) return null;\nconst port = env.get('WATER_RIG_PORT') || '8080';\nreturn {_client: msg._client, payload: {channel, value}, headers: {'Content-Type': 'application/json'},\n        url: 'http://127.0.0.1:' + port + '/api/targets'};\n",
+    "outputs": 1,
+    "timeout": 0,
+    "x": 160,
+    "y": 240,
+    "wires": [
+      [
+        "rig-post"
+      ]
+    ]
+  },
+  {
+    "id": "rig-post",
+    "type": "http request",
+    "z": "water-rig-flow",
+    "name": "Ask the Python simulator",
+    "method": "POST",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "persist": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 390,
+    "y": 240,
+    "wires": [
+      [
+        "rig-result"
+      ]
+    ]
+  },
+  {
+    "id": "rig-result",
+    "type": "function",
+    "z": "water-rig-flow",
+    "name": "Show request result",
+    "func": "return {_client: msg._client, topic: 'request-result',\n        payload: msg.statusCode === 200 ? msg.payload : {error: msg.payload?.error || 'Python backend unavailable'}};\n",
+    "outputs": 1,
+    "timeout": 0,
+    "x": 620,
+    "y": 240,
+    "wires": [
+      [
+        "rig-ui"
+      ]
+    ]
+  },
+  {
+    "id": "rig-catch",
+    "type": "catch",
+    "z": "water-rig-flow",
+    "name": "Backend request failed",
+    "scope": [
+      "rig-get",
+      "rig-post"
+    ],
+    "uncaught": false,
+    "x": 160,
+    "y": 320,
+    "wires": [
+      [
+        "rig-recover"
+      ]
+    ]
+  },
+  {
+    "id": "rig-recover",
+    "type": "function",
+    "z": "water-rig-flow",
+    "name": "Clear unavailable state",
+    "func": "return msg.error?.source?.id === 'rig-post'\n    ? {_client: msg._client, topic: 'request-result', payload: {error: 'Python backend unavailable'}}\n    : {topic: 'state', payload: null};\n",
+    "outputs": 1,
+    "timeout": 0,
+    "x": 400,
+    "y": 320,
+    "wires": [
+      [
+        "rig-ui"
+      ]
+    ]
+  },
+  {
+    "id": "rig-group",
+    "type": "ui-group",
+    "name": "Readings and targets",
+    "page": "rig-page",
+    "width": "12",
+    "height": 1,
+    "order": 1,
+    "showTitle": false,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "rig-page",
+    "type": "ui-page",
+    "name": "Water rig",
+    "ui": "rig-base",
+    "path": "/rig",
+    "icon": "water",
+    "layout": "grid",
+    "theme": "rig-theme",
+    "order": 1,
+    "visible": "true",
+    "disabled": "false",
+    "breakpoints": [
+      {
+        "name": "Default",
+        "px": "0",
+        "cols": "3"
+      },
+      {
+        "name": "Tablet",
+        "px": "576",
+        "cols": "12"
+      }
+    ]
+  },
+  {
+    "id": "rig-base",
+    "type": "ui-base",
+    "name": "Group 17",
+    "path": "/dashboard",
+    "includeClientData": true,
+    "acceptsClientConfig": [
+      "ui-template"
+    ],
+    "showPathInSidebar": false,
+    "navigationStyle": "default",
+    "titleBarStyle": "default",
+    "showReconnectNotification": true,
+    "notificationDisplayTime": 2
+  },
+  {
+    "id": "rig-theme",
+    "type": "ui-theme",
+    "name": "Water rig",
+    "colors": {
+      "surface": "#ffffff",
+      "primary": "#11666d",
+      "bgPage": "#eef4f4",
+      "groupBg": "#ffffff",
+      "groupOutline": "#d4e0e0"
+    },
+    "sizes": {
+      "density": "default",
+      "pagePadding": "12px",
+      "groupGap": "12px",
+      "groupBorderRadius": "6px",
+      "widgetGap": "12px"
+    }
+  }
+]
