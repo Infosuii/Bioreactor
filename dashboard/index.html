@@ -73,13 +73,17 @@
     return value.toFixed(channel.precision) + (channel.unit ? " " + channel.unit : "");
   }
 
-  function commandText(command, channel) {
+  function commandText(command, channel, reportedId) {
     if (!command) return "";
-    const requested = valueText(command.requested, channel);
-    if (command.status === "pending") return "Pending · " + requested;
-    if (command.status === "accepted") return "Accepted · Applied " + valueText(command.applied, channel);
-    if (command.status === "timed_out") return "Timed out · " + command.reason;
-    return "Rejected · " + command.reason;
+    const requested = "Requested " + valueText(command.requested, channel);
+    if (command.status === "pending") return requested + " · Awaiting acknowledgement";
+    if (command.status === "accepted") {
+      const acknowledged = " · Acknowledged " + valueText(command.applied, channel);
+      const feedback = reportedId === command.id ? " · Confirmed in telemetry" : " · Awaiting telemetry confirmation";
+      return requested + acknowledged + feedback;
+    }
+    const outcome = {rejected: "Rejected", timed_out: "Timed out", disconnected: "Disconnected"};
+    return requested + " · " + outcome[command.status] + ". " + command.reason;
   }
 
   for (const [key, channel] of Object.entries(channels)) {
@@ -191,11 +195,15 @@
     const latest = samples.at(-1);
     const demo = state?.mode === "demo";
     const stale = !online || state.stale;
+    const controllerDisconnected = demo && state.controller === "disconnected";
     const status = byId("status");
     const mode = demo ? "Demo" : "Live telemetry";
-    const connection = !online ? "Disconnected" : stale ? "Data stale" : "Receiving readings";
+    let connection = !online ? "Dashboard disconnected" : stale ? "Data stale" : "Receiving readings";
+    if (online && controllerDisconnected) {
+      connection = stale ? "Controller disconnected · Data stale" : "Controller disconnected";
+    }
     status.textContent = state ? mode + " · " + connection : connection;
-    status.dataset.alert = stale;
+    status.dataset.alert = stale || controllerDisconnected;
     byId("sample-time").textContent = latest
       ? "Last sample " + new Date(latest.sampled_at).toLocaleString()
       : "Waiting for the first sample.";
@@ -203,10 +211,11 @@
       const channel = channels[key];
       const command = state?.commands[key];
       card.reading.textContent = latest ? valueText(latest.readings[key], channel) : "—";
-      card.applied.textContent = "Applied target " + (latest ? valueText(latest.targets[key], channel) : "—");
+      const targetLabel = demo ? "Last reported target " : "Applied target ";
+      card.applied.textContent = targetLabel + (latest ? valueText(latest.targets[key], channel) : "—");
       card.form.hidden = !demo;
-      card.button.disabled = stale || card.sending || command?.status === "pending";
-      card.result.textContent = card.error || commandText(command, channel);
+      card.button.disabled = stale || controllerDisconnected || card.sending || command?.status === "pending";
+      card.result.textContent = card.error || commandText(command, channel, latest?.target_command_ids?.[key]);
       draw(card.canvas, key, samples);
     }
   }

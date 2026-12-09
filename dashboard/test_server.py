@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
+from mock_controller import MockControllerGateway
 from server import Dashboard, Handler, timestamp
 
 
@@ -14,7 +15,11 @@ class DashboardTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.log = Path(directory.name) / "run.jsonl"
         self.now = 1_800_000_000
-        self.demo = Dashboard(self.log, clock=lambda: self.now)
+
+    def demo(self, scenario="normal"):
+        gateway = MockControllerGateway(scenario)
+        self.addCleanup(gateway.close)
+        return Dashboard(self.log, clock=lambda: self.now, gateway=gateway)
 
     def events(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
@@ -25,17 +30,21 @@ class DashboardTest(unittest.TestCase):
                 "targets": {"temperature": 30, "stirring": 600, "ph": 5}}
 
     def test_demo_round_trip_for_each_channel(self):
-        self.demo.simulate()
-        original = self.demo.snapshot()["history"][-1]["targets"]
+        demo = self.demo()
+        demo.simulate()
+        original = demo.snapshot()["history"][-1]["targets"]
         requested = {"temperature": 31, "stirring": 700, "ph": 5.5}
-        pending = {key: self.demo.request({"channel": key, "value": val})
+        pending = {key: demo.request({"channel": key, "value": val})
                    for key, val in requested.items()}
-        self.assertEqual(self.demo.snapshot()["history"][-1]["targets"], original)
+        self.assertEqual(demo.snapshot()["history"][-1]["targets"], original)
         self.assertTrue(all(command["status"] == "pending" for command in pending.values()))
         self.now += 1
-        self.demo.simulate()
-        state = self.demo.snapshot()
+        demo.simulate()
+        state = demo.snapshot()
         self.assertEqual(state["history"][-1]["targets"], requested)
+        ids = {key: command["id"] for key, command in pending.items()}
+        self.assertEqual(state["history"][-1]["target_command_ids"], ids)
+        self.assertEqual(self.events()[-1]["target_command_ids"], ids)
         for key, value in requested.items():
             command = state["commands"][key]
             self.assertEqual(command["applied"], value)
@@ -47,29 +56,85 @@ class DashboardTest(unittest.TestCase):
                           "telemetry"])
 
     def test_rejected_duplicate_and_stale_requests(self):
-        self.demo.simulate()
+        demo = self.demo()
+        demo.simulate()
         command = {"channel": "stirring", "value": 1001}
-        self.demo.request(command)
+        demo.request(command)
         with self.assertRaisesRegex(ValueError, "already pending"):
-            self.demo.request(command)
+            demo.request(command)
         self.now += 1
-        self.demo.simulate()
-        state = self.demo.snapshot()
+        demo.simulate()
+        state = demo.snapshot()
         self.assertEqual(state["commands"]["stirring"]["status"], "rejected")
         self.assertEqual(state["history"][-1]["targets"]["stirring"], 600)
         self.now += 5
-        self.assertTrue(self.demo.snapshot()["stale"])
+        self.assertTrue(demo.snapshot()["stale"])
         with self.assertRaisesRegex(ValueError, "fresh telemetry"):
-            self.demo.request(command)
+            demo.request(command)
 
     def test_expired_request_cannot_change_demo_target(self):
-        self.demo.simulate()
-        self.demo.request({"channel": "ph", "value": 6})
+        demo = self.demo()
+        demo.simulate()
+        demo.request({"channel": "ph", "value": 6})
         self.now += 5
-        self.demo.simulate()
-        state = self.demo.snapshot()
+        demo.simulate()
+        state = demo.snapshot()
         self.assertEqual(state["commands"]["ph"]["status"], "timed_out")
         self.assertEqual(state["history"][-1]["targets"]["ph"], 5)
+
+    def test_silent_controller_times_out_with_fresh_telemetry(self):
+        demo = self.demo("timeout")
+        demo.simulate()
+        requested = demo.request({"channel": "ph", "value": 6})
+        self.now += 1
+        demo.simulate()
+        self.assertEqual(demo.snapshot()["commands"]["ph"]["status"], "pending")
+        self.now += 4
+        demo.simulate()
+        state = demo.snapshot()
+        self.assertEqual(state["controller"], "connected")
+        self.assertFalse(state["stale"])
+        self.assertEqual(state["commands"]["ph"]["status"], "timed_out")
+        self.assertEqual(state["commands"]["ph"]["id"], requested["id"])
+        self.assertNotIn("applied", state["commands"]["ph"])
+        self.assertEqual(state["history"][-1]["targets"]["ph"], 5)
+
+    def test_controller_disconnect_resolves_pending_and_blocks_new_requests(self):
+        demo = self.demo("disconnect")
+        demo.simulate()
+        requested = demo.request({"channel": "ph", "value": 6})
+        self.now += 1
+        demo.simulate()
+        state = demo.snapshot()
+        self.assertEqual(state["controller"], "disconnected")
+        self.assertEqual(state["commands"]["ph"]["status"], "disconnected")
+        self.assertEqual(self.events()[-1]["id"], requested["id"])
+        self.assertEqual(state["history"][-1]["targets"]["ph"], 5)
+        self.assertFalse(state["stale"])
+        with self.assertRaisesRegex(ValueError, "controller is disconnected"):
+            demo.request({"channel": "temperature", "value": 32})
+        self.now += 4
+        demo.simulate()
+        self.assertTrue(demo.snapshot()["stale"])
+        self.assertEqual(len(demo.snapshot()["history"]), 1)
+
+    def test_acknowledgement_does_not_manufacture_fresh_feedback(self):
+        demo = self.demo("stale")
+        demo.simulate()
+        command = demo.request({"channel": "ph", "value": 6})
+        self.now += 1
+        demo.simulate()
+        self.now += 4
+        demo.simulate()
+        state = demo.snapshot()
+        self.assertEqual(state["controller"], "connected")
+        self.assertTrue(state["stale"])
+        self.assertEqual(state["commands"]["ph"]["id"], command["id"])
+        self.assertEqual(state["commands"]["ph"]["applied"], 6)
+        self.assertEqual(state["history"][-1]["targets"]["ph"], 5)
+        self.assertNotIn("target_command_ids", state["history"][-1])
+        with self.assertRaisesRegex(ValueError, "fresh telemetry"):
+            demo.request({"channel": "ph", "value": 7})
 
     def test_live_http_telemetry_and_read_only_behavior(self):
         live = Dashboard(self.log, "live", clock=lambda: self.now)

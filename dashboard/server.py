@@ -2,6 +2,7 @@
 
 import argparse
 from collections import deque
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,10 +15,10 @@ from threading import Event, Lock, Thread
 import time
 from uuid import uuid4
 
+from mock_controller import CHANNELS, SCENARIOS, MockControllerGateway
 
-CHANNELS = ("temperature", "stirring", "ph")
-DEMO_LIMITS = dict(zip(CHANNELS, ((25, 35), (500, 1000), (3, 7))))
 STALE_AFTER = 5
+COMMAND_TIMEOUT = 5
 HISTORY_LENGTH = 300
 
 
@@ -34,28 +35,31 @@ class ModeError(Exception):
 
 
 class Dashboard:
-    def __init__(self, log_path, mode="demo", clock=time.time):
+    def __init__(self, log_path, mode="demo", clock=time.time, gateway=None):
+        if mode == "demo" and gateway is None:
+            raise ValueError("Demo mode requires a mock controller gateway.")
         self.log_path = log_path
         self.mode = mode
         self.clock = clock
+        self.gateway = gateway
         self.lock = Lock()
         self.history = deque(maxlen=HISTORY_LENGTH)
         self.commands = {}
+        self.outbox = []
+        self.controller_status = "starting"
         self.sample_time = None
-        self.targets = dict(zip(CHANNELS, (30, 600, 5)))
-        self.readings = dict(self.targets)
 
     def _log(self, event, **fields):
         with self.log_path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps({"event": event, "recorded_at": timestamp(self.clock()),
                                      **fields}, allow_nan=False) + "\n")
 
-    def _record(self, captured, readings, targets):
-        if not isinstance(captured, str):
+    def _record(self, sampled_at, readings, targets, target_command_ids=None):
+        if not isinstance(sampled_at, str):
             raise ValueError("Provide a timezone-aware sampled_at timestamp.")
-        if captured.endswith("Z"):
-            captured = captured[:-1] + "+00:00"
-        sample = datetime.fromisoformat(captured)
+        if sampled_at.endswith("Z"):
+            sampled_at = sampled_at[:-1] + "+00:00"
+        sample = datetime.fromisoformat(sampled_at)
         if sample.tzinfo is None:
             raise ValueError("Provide a timezone-aware sampled_at timestamp.")
         seconds = sample.timestamp()
@@ -69,6 +73,8 @@ class Dashboard:
             if not all(number(value) for value in values.values()):
                 raise ValueError("Readings and applied targets must be finite numbers.")
         entry = {"sampled_at": timestamp(seconds), "readings": readings, "targets": targets}
+        if target_command_ids:
+            entry["target_command_ids"] = target_command_ids
         self._log("telemetry", **entry)
         self.sample_time = seconds
         self.history.append(entry)
@@ -84,8 +90,11 @@ class Dashboard:
 
     def snapshot(self):
         with self.lock:
-            return {"mode": self.mode, "stale": self._stale(), "history": list(self.history),
-                    "commands": dict(self.commands)}
+            state = {"mode": self.mode, "stale": self._stale(), "history": list(self.history),
+                     "commands": dict(self.commands)}
+            if self.mode == "demo":
+                state["controller"] = self.controller_status
+            return state
 
     def request(self, payload):
         if self.mode != "demo":
@@ -94,6 +103,8 @@ class Dashboard:
         if not isinstance(channel, str) or channel not in CHANNELS or not number(value):
             raise ValueError("Choose a channel and enter a finite number.")
         with self.lock:
+            if self.controller_status == "disconnected":
+                raise ValueError("The mock controller is disconnected.")
             if self._stale():
                 raise ValueError("Wait for fresh telemetry before requesting a target.")
             if self.commands.get(channel, {}).get("status") == "pending":
@@ -102,33 +113,52 @@ class Dashboard:
                        "status": "pending", "requested_at": timestamp(self.clock())}
             self._log("command_requested", **command)
             self.commands[channel] = command
+            self.outbox.append(command)
             return command
+
+    def _finish(self, command, **result):
+        completed = {**command, **result, "resolved_at": timestamp(self.clock())}
+        self._log("command_result", **completed)
+        self.commands[command["channel"]] = completed
+
+    def _expire_commands(self, now):
+        for command in self.commands.values():
+            if command["status"] != "pending":
+                continue
+            deadline = datetime.fromisoformat(command["requested_at"]).timestamp() + COMMAND_TIMEOUT
+            if now >= deadline:
+                self._finish(command, status="timed_out", reason="No acknowledgement before timeout.")
 
     def simulate(self):
         with self.lock:
             now = self.clock()
-            for channel, command in self.commands.items():
-                if command["status"] != "pending":
-                    continue
-                elapsed = now - datetime.fromisoformat(command["requested_at"]).timestamp()
-                lower, upper = DEMO_LIMITS[channel]
-                value = command["requested"]
-                if elapsed >= STALE_AFTER:
-                    result = {"status": "timed_out", "reason": "No response before timeout."}
-                elif lower <= value <= upper:
-                    result = {"status": "accepted", "applied": value}
-                else:
-                    result = {"status": "rejected", "reason": f"Demo range is {lower}–{upper}."}
-                completed = {**command, **result, "resolved_at": timestamp(now)}
-                self._log("command_result", **completed)
-                self.commands[channel] = completed
-                if result["status"] == "accepted":
-                    self.targets[channel] = value
+            self._expire_commands(now)
+            if self.controller_status == "disconnected":
+                return
+            outgoing = [command for command in self.outbox
+                        if self.commands[command["channel"]] is command]
+            self.outbox.clear()
+        try:
+            reply = self.gateway.exchange(timestamp(now), outgoing)
+        except (ConnectionError, TimeoutError) as error:
+            status = "timed_out" if isinstance(error, TimeoutError) else "disconnected"
+            with self.lock:
+                self.controller_status = "disconnected"
+                self.outbox.clear()
+                for command in self.commands.values():
+                    if command["status"] == "pending":
+                        self._finish(command, status=status, reason=str(error))
+            return
 
-            for channel in CHANNELS:
-                distance = self.targets[channel] - self.readings[channel]
-                self.readings[channel] += distance * 0.18
-            self._record(timestamp(now), dict(self.readings), dict(self.targets))
+        with self.lock:
+            self.controller_status = "connected"
+            self._expire_commands(self.clock())
+            for ack in reply["acks"]:
+                command = self.commands.get(ack["channel"])
+                if command and command["status"] == "pending" and command["id"] == ack["id"]:
+                    self._finish(command, **ack)
+            if reply["sample"] is not None:
+                self._record(**reply["sample"])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -195,27 +225,34 @@ def main():
     parser.add_argument("--mode", choices=("demo", "live"), default="demo")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--log", type=Path)
+    parser.add_argument("--demo-scenario", choices=SCENARIOS, help="Demo controller behaviour")
     parser.add_argument("--mqtt-host", help="TLS broker for live telemetry")
     parser.add_argument("--mqtt-topic", help="Exact topic carrying rig telemetry")
     parser.add_argument("--mqtt-port", type=int, default=8883)
     parser.add_argument("--mqtt-ca", help="Optional CA certificate for the broker")
     args = parser.parse_args()
+    if args.demo_scenario and args.mode != "demo":
+        parser.error("--demo-scenario requires demo mode.")
     if args.mqtt_host or args.mqtt_topic or args.mqtt_ca:
         if args.mode != "live" or not (args.mqtt_host and args.mqtt_topic):
             parser.error("MQTT requires live mode, a broker host and an exact telemetry topic.")
     log_path = args.log or Path(f"dashboard-{args.mode}.jsonl")
     log_path.touch()
-    dashboard = Dashboard(log_path, args.mode)
     stop = Event()
 
-    def demo_loop():
+    def demo_loop(dashboard):
         while not stop.wait(1):
             try:
                 dashboard.simulate()
             except (OSError, ValueError) as error:
                 print(f"Demo sample failed: {error}", flush=True)
 
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with (
+        ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server,
+        (MockControllerGateway(args.demo_scenario or "normal")
+         if args.mode == "demo" else nullcontext()) as gateway,
+    ):
+        dashboard = Dashboard(log_path, args.mode, gateway=gateway)
         server.dashboard = dashboard
         mqtt_client = None
         if args.mqtt_host:
@@ -234,7 +271,7 @@ def main():
                 parser.error(str(error))
         if args.mode == "demo":
             dashboard.simulate()
-            worker = Thread(target=demo_loop, daemon=True)
+            worker = Thread(target=demo_loop, args=(dashboard,), daemon=True)
             worker.start()
         print(f"Open http://127.0.0.1:{server.server_port}/ ({args.mode} mode)", flush=True)
         try:

@@ -2,6 +2,8 @@
 
 The simulator supplies a separate feed for the detector while the team builds the physical rig. Run the detector in Python on a laptop or on an ESP32 on campus. The current [2026/27 brief](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9461201), pp. 2–4, defines the exercise and takes precedence over example topics from older slides.
 
+The [offline Python replay](../../anomaly/README.md) fits a detector on healthy JSON Lines captures and scores labelled or unlabelled runs. Its seeded fixtures let the team rehearse the analysis before collecting another course capture.
+
 ## Get the data
 
 - Broker `engf0001.cs.ucl.ac.uk:1883` uses unencrypted MQTT on the UCL network. A laptop can use the UCL VPN off campus. Give each running subscriber its own client ID so it does not disconnect another instance. Use the simulator topics for subscriptions only. [UCL VPN](https://www.ucl.ac.uk/isd/services/get-connected/ucl-virtual-private-network-vpn)
