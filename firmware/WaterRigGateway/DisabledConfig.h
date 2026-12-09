@@ -5,6 +5,10 @@ namespace rig_config {
 constexpr bool enabled = false;
 constexpr char wifiSsid[] = "";
 constexpr char wifiPassword[] = "";
+constexpr char eapIdentity[] = "";
+constexpr char eapUsername[] = "";
+constexpr char eapPassword[] = "";
+constexpr char eapCa[] = "";
 constexpr char brokerHost[] = "";
 constexpr unsigned brokerPort = 8883;
 constexpr const char* brokerUser = nullptr;

@@ -44,6 +44,22 @@ USB enumeration confirms the board is attached. To verify data, a serial reader 
 
 ## Wi-Fi after USB
 
+### ENGF0001 starter mode
+
+The [Moodle eduroam sketch](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105531) supplies the PEAP/MSCHAPv2 login used by this mode. In the ignored `LocalConfig.h`, set `enabled`, use `eduroam` as `wifiSsid`, and fill in `eapUsername` and `eapPassword` locally. This mode sends the login without verifying the eduroam authentication server, so an impersonating access point could capture the login exchange.
+
+Compile with `WATER_RIG_WIFI_CHECK` to test Wi-Fi alone. The board reports `Wi-Fi connected` on USB serial once it has an IP address. This build needs neither a broker nor an I²C producer.
+
+```sh
+arduino-cli compile --fqbn esp32:esp32:nano_nora --libraries firmware/libraries \
+  --build-property 'compiler.cpp.extra_flags=-DWATER_RIG_UCL_STARTER -DWATER_RIG_WIFI_CHECK' \
+  firmware/WaterRigGateway
+```
+
+For telemetry, replace `WATER_RIG_WIFI_CHECK` with `WATER_RIG_DIAGNOSTICS` and supply `timeServer`, the broker hostname and CA, and the exact topic in the local configuration. The gateway gets UTC after joining Wi-Fi and uses broker TLS for telemetry. An attached synthetic I²C producer supplies the readings.
+
+### Personal Wi-Fi and verified eduroam
+
 The personal-network build uses `wifiSsid`, `wifiPassword` and `timeServer` from the local configuration. Confirm the network with the lab before testing. An enterprise build uses UCL's `eduroam` SSID and requires separate `eapIdentity`, `eapUsername`, `eapPassword` and `eapCa` values. Supply the current EAP server CA in PEM format from the official UCL profile. UCL renewed its eduroam certificate on 19 November 2026. [UCL certificate notice](https://www.ucl.ac.uk/isd/news/2026/nov/new-eduroam-public-certificate-introduced-19-november-2026)
 
 The enterprise build uses PEAP with MSCHAPv2 and requires a literal `eduroam.ucl.ac.uk` DNS SAN as well as CA-chain and certificate-date validation. Add the linker option alongside the opt-in define so ESP-IDF's EAP hostname check installs the exact-name verifier. `WATER_RIG_DIAGNOSTICS` optionally prints Wi-Fi and MQTT state changes over serial without printing credentials.

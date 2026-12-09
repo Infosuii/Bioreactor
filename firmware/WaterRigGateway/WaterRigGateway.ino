@@ -12,8 +12,13 @@
 #include "DisabledConfig.h"
 #endif
 
-#ifdef WATER_RIG_UCL_EDUROAM
+#if defined(WATER_RIG_UCL_EDUROAM) && defined(WATER_RIG_UCL_STARTER)
+#error "Select one eduroam mode."
+#elif defined(WATER_RIG_UCL_EDUROAM)
 #include "Eduroam.h"
+#elif defined(WATER_RIG_UCL_STARTER)
+#include <esp_eap_client.h>
+#include <esp_wifi.h>
 #endif
 
 namespace {
@@ -35,16 +40,50 @@ bool attempted = false;
 bool networkStarted = false;
 
 void report(const char* state) {
-#ifdef WATER_RIG_DIAGNOSTICS
+#if defined(WATER_RIG_DIAGNOSTICS) || defined(WATER_RIG_WIFI_CHECK)
   static const char* last = nullptr;
-  if (!last || strcmp(last, state) != 0) {
+  const bool changed = !last || strcmp(last, state) != 0;
+#ifdef WATER_RIG_WIFI_CHECK
+  static uint32_t lastReportedAt = 0;
+  const uint32_t now = millis();
+  if (changed || now - lastReportedAt >= 3000) {
+    lastReportedAt = now;
+#else
+  if (changed) {
+#endif
     Serial.println(state);
     last = state;
   }
 #endif
 }
 
+#if defined(WATER_RIG_UCL_EDUROAM) || defined(WATER_RIG_UCL_STARTER)
+bool configureEnterprise() {
+#ifdef WATER_RIG_UCL_EDUROAM
+  return eduroam::configure(rig_config::eapIdentity, rig_config::eapUsername,
+                            rig_config::eapPassword, rig_config::eapCa);
+#else
+  // The ENGF0001 Moodle starter uses the UCL username for both EAP identities.
+  const auto* user = reinterpret_cast<const unsigned char*>(rig_config::eapUsername);
+  const auto* password = reinterpret_cast<const unsigned char*>(rig_config::eapPassword);
+  const size_t userLength = strlen(rig_config::eapUsername);
+  return esp_eap_client_set_eap_methods(ESP_EAP_TYPE_PEAP) == ESP_OK &&
+         esp_eap_client_set_ttls_phase2_method(ESP_EAP_TTLS_PHASE2_MSCHAPV2) == ESP_OK &&
+         esp_eap_client_set_identity(user, userLength) == ESP_OK &&
+         esp_eap_client_set_username(user, userLength) == ESP_OK &&
+         esp_eap_client_set_password(password, strlen(rig_config::eapPassword)) == ESP_OK &&
+         esp_wifi_sta_enterprise_enable() == ESP_OK;
+#endif
+}
+#endif
+
 bool startWifi() {
+#if defined(WATER_RIG_UCL_EDUROAM) || defined(WATER_RIG_UCL_STARTER)
+  if (strcmp(rig_config::wifiSsid, "eduroam") != 0 ||
+      !rig_config::eapUsername[0] || !rig_config::eapPassword[0]) {
+    report("Eduroam blocked: missing SSID or EAP credentials");
+    return false;
+  }
 #ifdef WATER_RIG_UCL_EDUROAM
   if (!eduroam::kReviewedBackend) {
     report("Eduroam blocked: SDK EAP verifier has not been checked");
@@ -58,13 +97,12 @@ bool startWifi() {
     report("Eduroam blocked: set trusted UTC before authentication");
     return false;
   }
-  if (strcmp(rig_config::wifiSsid, "eduroam") != 0 ||
-      !rig_config::eapIdentity[0] || !rig_config::eapUsername[0] ||
-      !rig_config::eapPassword[0] || !rig_config::eapCa[0] ||
+  if (!rig_config::eapIdentity[0] || !rig_config::eapCa[0] ||
       !eduroam::exactVerifierAvailable()) {
     report("Eduroam blocked: incomplete configuration or verifier");
     return false;
   }
+#endif
 #else
   if (!rig_config::wifiSsid[0] || strcmp(rig_config::wifiSsid, "eduroam") == 0) {
     report("Wi-Fi blocked: select a personal network or use enterprise mode");
@@ -77,13 +115,12 @@ bool startWifi() {
     report("Wi-Fi station start failed");
     return false;
   }
-#ifdef WATER_RIG_UCL_EDUROAM
+#if defined(WATER_RIG_UCL_EDUROAM) || defined(WATER_RIG_UCL_STARTER)
   wifi_config_t station{};
   memcpy(station.sta.ssid, "eduroam", sizeof("eduroam") - 1);
   station.sta.threshold.authmode = WIFI_AUTH_WPA2_ENTERPRISE;
   if (esp_wifi_set_config(WIFI_IF_STA, &station) != ESP_OK ||
-      !eduroam::configure(rig_config::eapIdentity, rig_config::eapUsername,
-                          rig_config::eapPassword, rig_config::eapCa) ||
+      !configureEnterprise() ||
       !WiFi.STA.connect()) {
     WiFi.mode(WIFI_OFF);
     report("Eduroam setup failed");
@@ -121,13 +158,16 @@ bool publishSnapshot(const water_rig::Snapshot& sample, time_t now) {
 }
 
 void setup() {
-#if defined(WATER_RIG_DIAGNOSTICS) || defined(WATER_RIG_USB_SMOKE)
+#if defined(WATER_RIG_DIAGNOSTICS) || defined(WATER_RIG_USB_SMOKE) || defined(WATER_RIG_WIFI_CHECK)
   Serial.begin(115200);
 #endif
   if (!rig_config::enabled) {
     report("Gateway networking disabled");
     return;
   }
+#ifdef WATER_RIG_WIFI_CHECK
+  networkStarted = startWifi();
+#else
   if (!rig_config::brokerHost[0] || !rig_config::brokerCa[0] ||
       !rig_config::telemetryTopic[0] || strpbrk(rig_config::telemetryTopic, "+#")) {
     report("Gateway blocked: incomplete telemetry configuration");
@@ -158,6 +198,7 @@ void setup() {
     configTime(0, 0, rig_config::timeServer);
 #endif
   }
+#endif
 }
 
 void loop() {
@@ -179,6 +220,9 @@ void loop() {
     report("Waiting for Wi-Fi");
     return;
   }
+#ifdef WATER_RIG_WIFI_CHECK
+  report("Wi-Fi connected");
+#else
   const time_t now = time(nullptr);
   if (now < kMinimumUtc) {
     report("Wi-Fi connected: waiting for UTC");
@@ -210,4 +254,5 @@ void loop() {
     lastPublishedAt = now;
     published = true;
   }
+#endif
 }
