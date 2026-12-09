@@ -5,13 +5,14 @@ const shortTime = new Intl.DateTimeFormat("en-GB", {
 const axisNumber = new Intl.NumberFormat("en-GB", {maximumFractionDigits: 2});
 const largeNumber = new Intl.NumberFormat("en-GB", {notation: "compact", maximumFractionDigits: 1});
 
-export function createTrend(canvas, onInspect) {
+export function createTrend(canvas, key, onInspect) {
   let samples = [];
-  let selectedKey;
+  let end;
+  let start;
   let inspectedAt;
   let geometry;
 
-  function draw() {
+  function draw(announce = false) {
     const {width, height} = canvas.getBoundingClientRect();
     if (!width || !height) return;
     const style = getComputedStyle(canvas);
@@ -23,21 +24,19 @@ export function createTrend(canvas, onInspect) {
     ctx.scale(ratio, ratio);
     if (!samples.length) {
       geometry = null;
-      onInspect(null, 0);
+      onInspect(null, false);
       return;
     }
 
     const left = 44, right = width - 12, top = 12, bottom = height - 28;
-    const values = samples.flatMap(sample => [sample.readings[selectedKey], sample.targets[selectedKey]]);
+    const values = samples.flatMap(sample => [sample.readings[key], sample.targets[key]]);
     // Normalise first to keep the chart finite for large numeric inputs.
     const magnitude = Math.max(1, ...values.map(Math.abs));
     const valuesScaled = values.map(value => value / magnitude);
     const low = Math.min(...valuesScaled), high = Math.max(...valuesScaled);
-    const minPadding = {temperature: .25, stirring: 5, ph: .1}[selectedKey];
+    const minPadding = {temperature: .25, stirring: 5, ph: .1}[key];
     const pad = Math.max((high - low) * .14, minPadding / magnitude, Number.EPSILON);
     const y = value => bottom - (value / magnitude - low + pad) / (high - low + 2 * pad) * (bottom - top);
-    const end = Date.parse(samples.at(-1).sampled_at);
-    const start = Math.min(end - 5000, Date.parse(samples[0].sampled_at));
     const x = sample => left + (Date.parse(sample.sampled_at) - start) / (end - start) * (right - left);
     geometry = {x, left, right};
 
@@ -54,10 +53,11 @@ export function createTrend(canvas, onInspect) {
       const formatter = Math.abs(value) > 9999 ? largeNumber : axisNumber;
       ctx.fillText(formatter.format(value), 0, lineY + 4, left - 5);
     }
-    for (let index = 0; index <= 3; index++) {
-      const fraction = index / 3;
+    const timeIntervals = right - left >= 240 ? 3 : 1;
+    for (let index = 0; index <= timeIntervals; index++) {
+      const fraction = index / timeIntervals;
       const column = left + (right - left) * fraction;
-      ctx.textAlign = index === 0 ? "left" : index === 3 ? "right" : "center";
+      ctx.textAlign = index === 0 ? "left" : index === timeIntervals ? "right" : "center";
       ctx.fillText(shortTime.format(start + (end - start) * fraction), column, height - 6);
     }
 
@@ -76,7 +76,7 @@ export function createTrend(canvas, onInspect) {
     }
 
     const drawGroup = (group, field, step) => {
-      const valueY = sample => y(sample[field][selectedKey]);
+      const valueY = sample => y(sample[field][key]);
       ctx.beginPath();
       ctx.moveTo(x(group[0]), valueY(group[0]));
       group.slice(1).forEach((sample, index) => {
@@ -110,17 +110,22 @@ export function createTrend(canvas, onInspect) {
       ctx.lineTo(x(inspected), bottom);
       ctx.stroke();
     }
+    ctx.strokeStyle = token("--plot-target");
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x(inspected), y(inspected.targets[key]), 4.5, 0, 2 * Math.PI);
+    ctx.stroke();
     ctx.fillStyle = token("--primary");
     ctx.beginPath();
-    ctx.arc(x(inspected), y(inspected.readings[selectedKey]), 3.5, 0, 2 * Math.PI);
+    ctx.arc(x(inspected), y(inspected.readings[key]), 3, 0, 2 * Math.PI);
     ctx.fill();
     ctx.restore();
-    onInspect(inspected, samples.length);
+    onInspect(inspected, announce);
   }
 
-  function inspect(index) {
+  function inspect(index, announce = false) {
     inspectedAt = samples[index]?.sampled_at;
-    draw();
+    draw(announce);
   }
 
   canvas.addEventListener("pointermove", event => {
@@ -140,15 +145,14 @@ export function createTrend(canvas, onInspect) {
     const current = existing < 0 ? samples.length - 1 : existing;
     const index = {Home: 0, End: samples.length - 1, Escape: -1,
                    ArrowLeft: Math.max(0, current - 1), ArrowRight: Math.min(samples.length - 1, current + 1)};
-    inspect(index[event.key]);
+    inspect(index[event.key], true);
   });
 
-  new ResizeObserver(draw).observe(canvas);
-  return function updateTrend(history, key, duration) {
-    if (selectedKey !== key) inspectedAt = undefined;
-    selectedKey = key;
-    const cutoff = Date.parse(history.at(-1)?.sampled_at) - duration;
-    samples = history.filter(sample => Date.parse(sample.sampled_at) >= cutoff);
+  new ResizeObserver(() => draw()).observe(canvas);
+  return function updateTrend(history, duration) {
+    end = Date.parse(history.at(-1)?.sampled_at);
+    start = end - duration;
+    samples = history.filter(sample => Date.parse(sample.sampled_at) >= start);
     if (!samples.some(sample => sample.sampled_at === inspectedAt)) inspectedAt = undefined;
     draw();
   };

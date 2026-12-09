@@ -46,36 +46,111 @@
       <h1>Water rig</h1>
       <div class="page-meta">
         <p id="mode" class="mode">Connecting</p>
-        <p class="sample">Last sample <time id="sample-time">—</time></p>
       </div>
     </div>
 
+    <p id="chart-keyboard" class="sr-only">Use the arrow keys, Home or End to inspect samples. Press Escape to return to the latest reading.</p>
     <fieldset id="channels" class="metrics">
-      <legend class="sr-only">Measurement in focus</legend>
-      <label class="metric" data-channel="temperature">
-        <input class="sr-only" type="radio" name="channel" value="temperature" aria-label="Temperature" checked>
-        <span class="metric-content">
-          <span class="metric-name">Temperature</span>
-          <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">°C</span></span>
-          <span class="metric-baseline">Target <span class="metric-target">—</span></span>
-        </span>
-      </label>
-      <label class="metric" data-channel="stirring">
-        <input class="sr-only" type="radio" name="channel" value="stirring" aria-label="Stirring speed">
-        <span class="metric-content">
-          <span class="metric-name">Stirring speed</span>
-          <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">RPM</span></span>
-          <span class="metric-baseline">Target <span class="metric-target">—</span></span>
-        </span>
-      </label>
-      <label class="metric" data-channel="ph">
-        <input class="sr-only" type="radio" name="channel" value="ph" aria-label="pH">
-        <span class="metric-content">
-          <span class="metric-name">pH</span>
-          <span class="metric-reading"><span class="metric-value">—</span></span>
-          <span class="metric-baseline">Target <span class="metric-target">—</span></span>
-        </span>
-      </label>
+      <legend class="sr-only">Select a channel for target control</legend>
+      <div class="metric" data-channel="temperature">
+        <label class="metric-select">
+          <input class="sr-only" type="radio" name="channel" value="temperature" aria-label="Temperature" checked>
+          <span class="metric-content">
+            <span class="metric-name">Temperature</span>
+            <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">°C</span></span>
+            <span class="metric-baseline">Applied target <span class="metric-target">—</span></span>
+          </span>
+        </label>
+        <figure class="metric-chart" aria-label="Temperature trend">
+          <div class="chart-topline">
+            <p class="chart-legend"><span>Reading</span><span>Target</span></p>
+            <fieldset class="chart-range">
+              <legend class="sr-only">Temperature timeline</legend>
+              <label class="range-option"><input class="sr-only" type="radio" name="temperature-range" value="30000" aria-label="30 seconds"><span>30s</span></label>
+              <label class="range-option"><input class="sr-only" type="radio" name="temperature-range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
+              <label class="range-option"><input class="sr-only" type="radio" name="temperature-range" value="300000" aria-label="5 minutes"><span>5m</span></label>
+            </fieldset>
+          </div>
+          <div class="chart-frame">
+            <canvas tabindex="0" role="img" aria-label="Temperature history" aria-describedby="chart-keyboard temperature-readout"></canvas>
+            <p class="chart-empty">Waiting for the first sample.</p>
+          </div>
+          <figcaption id="temperature-readout" class="chart-readout">
+            <time>—</time>
+            <div class="chart-values">
+              <span>Reading <b class="plot-reading">—</b></span>
+              <span>Target <b class="plot-target">—</b></span>
+            </div>
+          </figcaption>
+          <span class="sr-only chart-announcement" role="status"></span>
+        </figure>
+      </div>
+      <div class="metric" data-channel="stirring">
+        <label class="metric-select">
+          <input class="sr-only" type="radio" name="channel" value="stirring" aria-label="Stirring speed">
+          <span class="metric-content">
+            <span class="metric-name">Stirring speed</span>
+            <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">RPM</span></span>
+            <span class="metric-baseline">Applied target <span class="metric-target">—</span></span>
+          </span>
+        </label>
+        <figure class="metric-chart" aria-label="Stirring trend">
+          <div class="chart-topline">
+            <p class="chart-legend"><span>Reading</span><span>Target</span></p>
+            <fieldset class="chart-range">
+              <legend class="sr-only">Stirring timeline</legend>
+              <label class="range-option"><input class="sr-only" type="radio" name="stirring-range" value="30000" aria-label="30 seconds"><span>30s</span></label>
+              <label class="range-option"><input class="sr-only" type="radio" name="stirring-range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
+              <label class="range-option"><input class="sr-only" type="radio" name="stirring-range" value="300000" aria-label="5 minutes"><span>5m</span></label>
+            </fieldset>
+          </div>
+          <div class="chart-frame">
+            <canvas tabindex="0" role="img" aria-label="Stirring history" aria-describedby="chart-keyboard stirring-readout"></canvas>
+            <p class="chart-empty">Waiting for the first sample.</p>
+          </div>
+          <figcaption id="stirring-readout" class="chart-readout">
+            <time>—</time>
+            <div class="chart-values">
+              <span>Reading <b class="plot-reading">—</b></span>
+              <span>Target <b class="plot-target">—</b></span>
+            </div>
+          </figcaption>
+          <span class="sr-only chart-announcement" role="status"></span>
+        </figure>
+      </div>
+      <div class="metric" data-channel="ph">
+        <label class="metric-select">
+          <input class="sr-only" type="radio" name="channel" value="ph" aria-label="pH">
+          <span class="metric-content">
+            <span class="metric-name">pH</span>
+            <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit"></span></span>
+            <span class="metric-baseline">Applied target <span class="metric-target">—</span></span>
+          </span>
+        </label>
+        <figure class="metric-chart" aria-label="pH trend">
+          <div class="chart-topline">
+            <p class="chart-legend"><span>Reading</span><span>Target</span></p>
+            <fieldset class="chart-range">
+              <legend class="sr-only">pH timeline</legend>
+              <label class="range-option"><input class="sr-only" type="radio" name="ph-range" value="30000" aria-label="30 seconds"><span>30s</span></label>
+              <label class="range-option"><input class="sr-only" type="radio" name="ph-range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
+              <label class="range-option"><input class="sr-only" type="radio" name="ph-range" value="300000" aria-label="5 minutes"><span>5m</span></label>
+            </fieldset>
+          </div>
+          <div class="chart-frame">
+            <canvas tabindex="0" role="img" aria-label="pH history" aria-describedby="chart-keyboard ph-readout"></canvas>
+            <p class="chart-empty">Waiting for the first sample.</p>
+          </div>
+          <figcaption id="ph-readout" class="chart-readout">
+            <time>—</time>
+            <div class="chart-values">
+              <span>Reading <b class="plot-reading">—</b></span>
+              <span>Target <b class="plot-target">—</b></span>
+            </div>
+          </figcaption>
+          <span class="sr-only chart-announcement" role="status"></span>
+        </figure>
+      </div>
     </fieldset>
 
     <div class="workspace">
@@ -97,32 +172,19 @@
         </figcaption>
       </figure>
 
-      <section class="panel trend" aria-labelledby="chart-title">
+      <section class="panel rig-status" aria-labelledby="rig-status-title">
         <div class="panel-head">
-          <div>
-            <h2 id="chart-title">Temperature trend</h2>
-            <p class="panel-caption" id="chart-count">Recorded samples</p>
+          <h2 id="rig-status-title">Controller status</h2>
+        </div>
+        <dl class="status-list">
+          <div><dt>Data source</dt><dd id="data-source">—</dd></div>
+          <div><dt>Connection</dt><dd id="source-connection">Connecting</dd></div>
+          <div><dt>Freshness</dt><dd id="sample-freshness" data-state="waiting">Waiting for telemetry</dd></div>
+          <div><dt>Last sample</dt><dd><time id="sample-time">—</time></dd></div>
+          <div id="latest-request" hidden>
+            <dt>Latest request</dt><dd id="latest-outcome">—</dd>
           </div>
-          <fieldset id="chart-range" class="chart-range">
-            <legend class="sr-only">Time range</legend>
-            <label class="range-option"><input class="sr-only" type="radio" name="range" value="30000" aria-label="30 seconds"><span>30s</span></label>
-            <label class="range-option"><input class="sr-only" type="radio" name="range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
-            <label class="range-option"><input class="sr-only" type="radio" name="range" value="300000" aria-label="5 minutes"><span>5m</span></label>
-          </fieldset>
-        </div>
-        <div class="chart-frame">
-          <canvas id="chart" tabindex="0" role="img" aria-label="Temperature history" aria-describedby="chart-keyboard chart-readout"></canvas>
-          <p class="chart-empty" id="chart-empty">Waiting for the first sample.</p>
-        </div>
-        <p id="chart-keyboard" class="sr-only">Use the left and right arrow keys to inspect samples. Press Escape to return to the latest reading.</p>
-        <p class="chart-legend"><span>Reading</span><span>Reported target</span></p>
-        <div id="chart-readout" class="chart-readout">
-          <time id="plot-time">—</time>
-          <div class="chart-values">
-            <span>Reading <b id="plot-reading">—</b></span>
-            <span>Target <b id="plot-target">—</b></span>
-          </div>
-        </div>
+        </dl>
       </section>
 
       <section class="panel command" aria-labelledby="target-heading">

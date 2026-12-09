@@ -133,9 +133,7 @@ h2 { font-size: 1.125rem; line-height: 1.3; font-weight: 620; letter-spacing: -.
   font-size: .8125rem;
 }
 .mode[data-demo="true"] { background: var(--signal-soft); color: var(--primary); border-color: transparent; }
-.sample { color: var(--muted-foreground); font-size: .8125rem; white-space: nowrap; }
 time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nums; }
-.sample time { color: var(--foreground); margin-inline-start: 4px; }
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -146,25 +144,32 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
   margin-bottom: 20px;
 }
 .metric {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.metric-select {
+  position: relative;
+  display: block;
   cursor: pointer;
 }
 .metric-content {
   display: block;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
   padding: 14px 18px;
   transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease);
 }
-.metric:hover .metric-content { background: var(--muted); }
-.metric input:checked + .metric-content {
+.metric-select:hover .metric-content { background: var(--muted); }
+.metric-select input:checked + .metric-content {
   border-color: var(--primary);
   background: var(--signal-soft);
   box-shadow: inset 0 -2px 0 var(--primary);
 }
-.metric input:focus-visible + .metric-content { outline: 2px solid var(--ring); outline-offset: 3px; }
+.metric-select input:focus-visible + .metric-content { outline: 2px solid var(--ring); outline-offset: -3px; }
 .metric-name { display: block; color: var(--muted-foreground); font-weight: 560; font-size: .875rem; }
 .metric-reading {
   display: flex;
@@ -186,7 +191,7 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(16rem, .86fr);
-  grid-template-areas: "vessel trend command";
+  grid-template-areas: "vessel status command";
   gap: 16px;
   align-items: stretch;
 }
@@ -256,8 +261,15 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
 #heater-state[data-active="true"] { color: var(--vessel-heat); }
 #ph_control-state[data-active="true"] { color: var(--vessel-ph); }
 
-.trend { grid-area: trend; display: flex; flex-direction: column; }
-.trend .panel-head { flex-wrap: wrap; align-items: center; }
+.metric-chart { min-width: 0; }
+.chart-topline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 12px 0;
+}
 .chart-range {
   display: flex;
   gap: 1px;
@@ -280,8 +292,8 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
 }
 .range-option input:checked + span { color: var(--foreground); background: var(--card); border-color: var(--border); font-weight: 630; }
 .range-option input:focus-visible + span { outline: 2px solid var(--ring); outline-offset: 1px; }
-.chart-frame { position: relative; margin: 16px 12px 4px 16px; flex: 1; min-height: 208px; }
-.chart-frame canvas { width: 100%; height: 100%; min-height: 208px; display: block; position: absolute; inset: 0; }
+.chart-frame { position: relative; margin: 8px 12px 4px; height: 150px; }
+.chart-frame canvas { width: 100%; height: 100%; display: block; }
 .chart-empty {
   position: absolute;
   inset: 0;
@@ -295,11 +307,10 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
 }
 .chart-legend {
   display: flex;
-  gap: 8px 16px;
+  gap: 4px 10px;
   flex-wrap: wrap;
-  margin: 4px 20px 10px;
   color: var(--muted-foreground);
-  font-size: .8125rem;
+  font-size: .75rem;
 }
 .chart-legend span::before {
   content: "";
@@ -315,7 +326,7 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
   justify-content: space-between;
   gap: 6px 12px;
   min-height: 44px;
-  padding: 11px 20px;
+  padding: 10px 12px;
   border-top: 1px solid var(--border);
   color: var(--muted-foreground);
   font-size: .8125rem;
@@ -323,6 +334,23 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
 .chart-values { display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .chart-readout b { color: var(--foreground); font-weight: 580; }
 .chart-readout time { color: var(--foreground); }
+
+.rig-status { grid-area: status; }
+.status-list { padding: 12px 20px 18px; }
+.status-list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  align-items: baseline;
+  gap: 8px 12px;
+  padding: 15px 0;
+  font-size: .875rem;
+}
+.status-list > div + div { border-top: 1px solid var(--border); }
+.status-list > div[hidden] { display: none; }
+.status-list dt { color: var(--muted-foreground); }
+.status-list dd { font-weight: 560; text-align: end; overflow-wrap: anywhere; }
+#sample-freshness[data-state="fresh"] { color: var(--success); }
+#sample-freshness[data-state="stale"] { color: var(--warning); }
 
 .command { grid-area: command; display: flex; flex-direction: column; }
 .command-body { padding: 16px 20px 18px; }
@@ -428,9 +456,13 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
 @media (max-width: 1080px) {
   .workspace {
     grid-template-columns: minmax(0, 1.3fr) minmax(15rem, 1fr);
-    grid-template-areas: "vessel command" "trend trend";
+    grid-template-areas: "vessel command" "status status";
   }
-  .chart-frame { min-height: 264px; }
+  .rig-status { min-height: 0; }
+}
+
+@media (max-width: 740px) {
+  .metrics { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 620px) {
@@ -441,14 +473,9 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
   main { padding-top: 24px; }
   .page-heading { margin-bottom: 16px; }
   .page-meta { gap: 10px; }
-  .metrics { gap: 6px; margin-bottom: 12px; }
-  .metric-content { padding: 10px 8px; }
-  .metric-name, .metric-baseline { font-size: .75rem; }
-  .metric-reading { font-size: 1.375rem; gap: 0 3px; }
-  .metric-unit { font-size: .75rem; }
-  .metric-target { margin-inline-start: 0; display: block; }
-  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "vessel" "trend" "command"; gap: 12px; }
-  .vessel, .trend { min-height: 0; }
+  .metric-content { padding: 12px 14px; }
+  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-areas: "vessel" "status" "command"; gap: 12px; }
+  .vessel { min-height: 0; }
   .vessel-frame { min-height: 180px; }
 }
 

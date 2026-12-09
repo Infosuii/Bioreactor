@@ -10,13 +10,13 @@ Open [the dashboard](http://127.0.0.1:8080/). Demo mode launches a separate mock
 
 Select Temperature in the readings strip. In Target control, enter 31.5 °C and press **Request target**. The acknowledgement and reported target should both reach 31.5 °C. Request 36 °C to see a rejection while the reported target stays at 31.5 °C.
 
-Use the range selector above the chart to change how much history you see. Hover over the chart or focus it and use the arrow keys to inspect samples. The time, reading and target appear below the plot. Press Escape to return to the latest sample.
+Each reading has its own chart and a 30s, 2m or 5m timeline. Hover over a plot or focus it and use the arrow keys to inspect samples. Press Escape to return to the latest sample. Controller status shows the data source, connection, age of the last sample and the latest demo request.
 
 The vessel shows which outputs the mock controller reports as on. Request a higher temperature to see the heater animate while the reading rises. The stirrer animates while it is on. The display holds still under reduced motion or when you pause it.
 
 The serial monitor at the bottom shows the mock controller's startup, sample and acknowledgement lines. Pause output to read a line while new messages arrive. The server keeps the latest 180 lines on screen and appends the full stream to the run log.
 
-The graph retains the latest 300 samples. The JSON Lines log records `command_requested`, `command_result` and `telemetry` events with UTC timestamps. A command ID links the requested value to its result. On acceptance, `command_result.applied` is the value in the acknowledgement. The first telemetry sample containing that ID in `target_command_ids` confirms the reported target.
+The charts share the latest 300 samples. The JSON Lines log records `command_requested`, `command_result` and `telemetry` events with UTC timestamps. A command ID links the requested value to its result. On acceptance, `command_result.applied` is the value in the acknowledgement. The first telemetry sample containing that ID in `target_command_ids` confirms the reported target.
 
 Stop the dashboard with Ctrl-C before restarting it with a different scenario. Add `--demo-scenario` and one of the values below to the same command.
 

@@ -41,7 +41,6 @@ let state;
 let online = false;
 let polled = false;
 let selected = "temperature";
-let range = 120000;
 let flashKey;
 let flashTimer;
 let manualTheme;
@@ -76,12 +75,29 @@ motionButton.addEventListener("click", () => {
   render();
 });
 reducedMotion.addEventListener("change", render);
-const updateTrend = createTrend(byId("chart"), (sample, count) => {
-  byId("chart-empty").hidden = Boolean(sample);
-  showTime(byId("plot-time"), sample?.sampled_at);
-  byId("plot-reading").textContent = formatted(sample?.readings[selected], selected);
-  byId("plot-target").textContent = formatted(sample?.targets[selected], selected);
-  byId("chart-count").textContent = count === 1 ? "1 sample" : `${count} samples`;
+const metricCharts = [...document.querySelectorAll(".metric-chart")].map(chart => {
+  const key = chart.closest(".metric").dataset.channel;
+  const ranges = chart.querySelector(".chart-range");
+  const empty = chart.querySelector(".chart-empty");
+  const time = chart.querySelector("time");
+  const reading = chart.querySelector(".plot-reading");
+  const target = chart.querySelector(".plot-target");
+  const announcement = chart.querySelector(".chart-announcement");
+  const update = createTrend(chart.querySelector("canvas"), key, (sample, announce) => {
+    empty.hidden = Boolean(sample);
+    showTime(time, sample?.sampled_at);
+    reading.textContent = formatted(sample?.readings[key], key);
+    target.textContent = formatted(sample?.targets[key], key);
+    if (announce) {
+      announcement.textContent = `${time.textContent}. Reading ${reading.textContent}. Target ${target.textContent}.`;
+    }
+  });
+  function refresh() {
+    empty.textContent = !online && polled ? "Dashboard offline" : "Waiting for the first sample.";
+    update(state?.history ?? [], Number(ranges.querySelector("input:checked").value));
+  }
+  ranges.addEventListener("change", refresh);
+  return refresh;
 });
 
 function applyTheme() {
@@ -90,7 +106,7 @@ function applyTheme() {
   const toggle = byId("theme-toggle");
   toggle.setAttribute("aria-pressed", String(dark));
   toggle.title = dark ? "Switch to light theme" : "Switch to dark theme";
-  updateTrend(state?.history ?? [], selected, range);
+  metricCharts.forEach(refresh => refresh());
 }
 
 byId("theme-toggle").addEventListener("click", () => {
@@ -118,6 +134,43 @@ function connection() {
   if (state.mqtt && state.mqtt !== "subscribed") return ["connecting", "Connecting to MQTT"];
   if (state.stale) return ["degraded", state.history.length ? "Data stale" : "Waiting for telemetry"];
   return ["online", "Receiving readings"];
+}
+
+function renderRigStatus(latest, stale) {
+  const demo = state?.mode === "demo";
+  const mqttStatus = {
+    subscribed: "MQTT subscribed", disconnected: "MQTT disconnected",
+    "subscription failed": "MQTT subscription failed", subscribing: "Subscribing to MQTT",
+    connecting: "Connecting to MQTT",
+  };
+  byId("data-source").textContent = demo ? "Simulated readings" :
+    latest?.source === "synthetic-i2c" ? "Synthetic I²C" :
+    state?.mqtt ? "MQTT telemetry" : state ? "Local telemetry adapter" : "—";
+  byId("source-connection").textContent = !online ? connection()[1] :
+    demo ? (state.controller === "connected" ? "Mock controller connected" :
+      state.controller === "disconnected" ? "Mock controller disconnected" : "Mock controller starting") :
+    mqttStatus[state.mqtt] ?? "Local dashboard connected";
+
+  const freshness = byId("sample-freshness");
+  const age = latest ? Math.max(0, Math.floor((Date.now() - Date.parse(latest.sampled_at)) / 1000)) : null;
+  const ageText = age >= 60 ? `${Math.floor(age / 60)}m ${age % 60}s ago` : `${age}s ago`;
+  freshness.dataset.state = !latest ? "waiting" : stale ? "stale" : "fresh";
+  freshness.textContent = latest ? `${stale ? "Stale" : "Fresh"} · ${ageText}` : "Waiting for telemetry";
+  showTime(byId("sample-time"), latest?.sampled_at);
+
+  byId("latest-request").hidden = !demo;
+  if (demo) {
+    const last = Object.keys(channels).map(commandFor).filter(Boolean)
+      .reduce((newest, command) => !newest || command.sequence > newest.sequence ? command : newest, null);
+    if (last) {
+      const confirmed = latest?.target_command_ids?.[last.channel] === last.id;
+      const outcome = failureLabels[last.status] ??
+        (last.status === "pending" ? "Pending" : confirmed ? "Confirmed" : "Acknowledged");
+      byId("latest-outcome").textContent = `${channels[last.channel].label} · ${outcome}`;
+    } else {
+      byId("latest-outcome").textContent = "No target requested";
+    }
+  }
 }
 
 function showFlash(key) {
@@ -149,14 +202,13 @@ function render() {
     latest?.source === "synthetic-i2c" ? "Synthetic I²C telemetry · Read-only" :
     state ? "Live telemetry · Read-only" : "Connecting";
   byId("mode").dataset.demo = demo;
-  showTime(byId("sample-time"), latest?.sampled_at);
+  renderRigStatus(latest, stale);
 
   for (const {key, reading, target} of metricNodes) {
     reading.textContent = formatted(latest?.readings[key], key, false);
     target.textContent = formatted(latest?.targets[key], key);
   }
 
-  byId("chart-title").textContent = `${channel.label} trend`;
   const activity = !stale && !disconnected ? latest?.activity : undefined;
   for (const key of ["heater", "stirrer", "ph_control"]) {
     const output = byId(`${key}-state`);
@@ -170,10 +222,7 @@ function render() {
   motionButton.setAttribute("aria-pressed", String(motionPaused));
   updateVessel(selected, activity, motionPaused);
   monitorSerial(state);
-  byId("chart").setAttribute("aria-label", `${channel.label} history`);
-  const empty = !online && polled ? "The dashboard will retry automatically." : "Waiting for the first sample.";
-  byId("chart-empty").textContent = empty;
-  updateTrend(history, selected, range);
+  metricCharts.forEach(refresh => refresh());
 
   form.hidden = !demo;
   byId("command-receipt").hidden = !demo;
@@ -225,16 +274,11 @@ function render() {
 }
 
 byId("channels").addEventListener("change", event => {
-  if (!channels[event.target.value]) return;
+  if (event.target.name !== "channel") return;
   drafts.set(selected, input.value);
   selected = event.target.value;
   input.value = drafts.get(selected) ?? "";
   render();
-});
-
-byId("chart-range").addEventListener("change", event => {
-  range = Number(event.target.value);
-  updateTrend(state?.history ?? [], selected, range);
 });
 
 input.addEventListener("input", () => {
