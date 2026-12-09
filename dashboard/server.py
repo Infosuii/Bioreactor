@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
 import math
+import os
 from pathlib import Path
 from threading import Event, Lock, Thread
 import time
@@ -193,7 +195,14 @@ def main():
     parser.add_argument("--mode", choices=("demo", "live"), default="demo")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--log", type=Path)
+    parser.add_argument("--mqtt-host", help="TLS broker for live telemetry")
+    parser.add_argument("--mqtt-topic", help="Exact topic carrying rig telemetry")
+    parser.add_argument("--mqtt-port", type=int, default=8883)
+    parser.add_argument("--mqtt-ca", help="Optional CA certificate for the broker")
     args = parser.parse_args()
+    if args.mqtt_host or args.mqtt_topic or args.mqtt_ca:
+        if args.mode != "live" or not (args.mqtt_host and args.mqtt_topic):
+            parser.error("MQTT requires live mode, a broker host and an exact telemetry topic.")
     log_path = args.log or Path(f"dashboard-{args.mode}.jsonl")
     log_path.touch()
     dashboard = Dashboard(log_path, args.mode)
@@ -208,6 +217,21 @@ def main():
 
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.dashboard = dashboard
+        mqtt_client = None
+        if args.mqtt_host:
+            from mqtt_telemetry import start_mqtt
+
+            logging.basicConfig(level=logging.INFO)
+            try:
+                mqtt_client = start_mqtt(
+                    dashboard, args.mqtt_host, args.mqtt_port, args.mqtt_topic, args.mqtt_ca,
+                    os.environ.get("BIOREACTOR_MQTT_USERNAME"),
+                    os.environ.get("BIOREACTOR_MQTT_PASSWORD"),
+                )
+            except ImportError:
+                parser.error("Install the dependencies in dashboard/requirements-mqtt.txt.")
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
         if args.mode == "demo":
             dashboard.simulate()
             worker = Thread(target=demo_loop, daemon=True)
@@ -219,6 +243,9 @@ def main():
             pass
         finally:
             stop.set()
+            if mqtt_client is not None:
+                mqtt_client.disconnect()
+                mqtt_client.loop_stop()
             if args.mode == "demo":
                 worker.join()
 
