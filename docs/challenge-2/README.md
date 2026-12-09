@@ -29,13 +29,17 @@ The course asks the team to justify its chosen operating setpoints. The proposal
 | Area | Evidence available | Still to confirm or collect |
 | --- | --- | --- |
 | Team design | [Proposal and circuit slide](../Group-17-Proposal.pdf) and [system diagram](../system-architecture.svg). The repo PDF includes a later Uno circuit slide. | Exact as-built board allocation, integrated pin map, final component values and current subsystem owners. The revision of the deck attached to the Moodle submission was not verified. |
-| Stirrer | [Nano ESP32 serial-controlled starter](../../firmware/Stirrer/Stirrer.ino). On 30 November the board enumerated for serial and DFU after reseating. The checked-in sketch compiled locally for `esp32:esp32:nano_nora` using core 4.0.0 on 1 December. | Successful upload and powered bench test, checked Hall signal level, tachometer calibration, speed range under load and tuned response. |
+| Stirrer | [Nano ESP32 serial-controlled starter](../../firmware/Stirrer/Stirrer.ino). The checked-in sketch compiled for `esp32:esp32:nano_nora` using core 4.0.0. On 2 December, Tamim reported that the motor started on `RPM 600` and stopped on `STOP`. | Record the tested revision and load. Check Hall signal levels, tachometer readings, the loaded speed range and the response to setpoint changes. |
 | pH | Uno R3 bench schematic in the proposal and [wiring notes on the pH branch](https://github.com/Infosuii/Bioreactor/blob/851d3ad/docs/ph-probe-circuit.md). On 2 December, the [Uno bench sketch](../../ph%20probe/ph_probe_test/ph_probe_test.ino) was calibrated with pH 4, 7 and 10 buffers. The [raw readings and calibration plot](../../ph%20probe/ph_probe_test/measurements/2026-12-02-buffer-run/README.md) include a repeat check in the pH 10 buffer that averaged 10.0078 over 60 readings. | Fitted pump ratings, drive circuit and pin numbers, independent pH validation and checks on the integrated controller board. |
 | Heating | [Nano ESP32 bench sketch](../../heating/heating.ino) with an explicit start command, latched faults and calibration checks. | Revised circuit and hardware cutoff, thermometer calibration, temperature tracking plots and a powered bench test. |
 | Gateway and dashboard | Proposal architecture and expected data flow. | Team firmware and dashboard/logger files, one agreed wire and message format, and an end-to-end command and telemetry log. |
 | Simulator detector | A read-only check on 18 November received seven valid messages on each of the four topics at about 1 Hz. | Detector implementation, clean training capture, labelled evaluation, fault timeline and live demo run. |
 
 Open items describe evidence available for the handover. Work done elsewhere can be recorded here with a link to the actual code, circuit, or test log.
+
+## Bench wiring update on 9 December
+
+The combined Nano ESP32 bench sketch uses A0 for the pH conditioner, A1 and A2 for the two pump driver signals, and D2 for stirrer Hall feedback. The pump command labels map A1 to acid and A2 to alkali pending a water test. Heating uses its own board. [RigBench wiring and commands](../../firmware/RigBench/README.md)
 
 ## Integration order
 
