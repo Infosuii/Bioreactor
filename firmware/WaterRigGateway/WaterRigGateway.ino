@@ -12,7 +12,17 @@
 #include "DisabledConfig.h"
 #endif
 
+#ifdef WATER_RIG_UCL_EDUROAM
+#include "Eduroam.h"
+#endif
+
 namespace {
+#ifdef WATER_RIG_USB_SMOKE
+static_assert(!rig_config::enabled, "The USB smoke test must have networking disabled.");
+uint32_t usbSequence = 0;
+uint32_t lastUsbSample = 0;
+#endif
+constexpr time_t kMinimumUtc = 1704067200;
 WiFiClientSecure transport;
 PubSubClient mqtt(transport);
 char clientId[32];
@@ -22,6 +32,69 @@ uint32_t lastSequence = 0;
 time_t lastPublishedAt = 0;
 bool published = false;
 bool attempted = false;
+bool networkStarted = false;
+
+void report(const char* state) {
+#ifdef WATER_RIG_DIAGNOSTICS
+  static const char* last = nullptr;
+  if (!last || strcmp(last, state) != 0) {
+    Serial.println(state);
+    last = state;
+  }
+#endif
+}
+
+bool startWifi() {
+#ifdef WATER_RIG_UCL_EDUROAM
+  if (!eduroam::kReviewedBackend) {
+    report("Eduroam blocked: SDK EAP verifier has not been checked");
+    return false;
+  }
+  if (!eduroam::kCertificateDatesSupported) {
+    report("Eduroam blocked: SDK lacks certificate date checks");
+    return false;
+  }
+  if (time(nullptr) < kMinimumUtc) {
+    report("Eduroam blocked: set trusted UTC before authentication");
+    return false;
+  }
+  if (strcmp(rig_config::wifiSsid, "eduroam") != 0 ||
+      !rig_config::eapIdentity[0] || !rig_config::eapUsername[0] ||
+      !rig_config::eapPassword[0] || !rig_config::eapCa[0] ||
+      !eduroam::exactVerifierAvailable()) {
+    report("Eduroam blocked: incomplete configuration or verifier");
+    return false;
+  }
+#else
+  if (!rig_config::wifiSsid[0] || strcmp(rig_config::wifiSsid, "eduroam") == 0) {
+    report("Wi-Fi blocked: select a personal network or use enterprise mode");
+    return false;
+  }
+#endif
+
+  WiFi.persistent(false);
+  if (!WiFi.mode(WIFI_STA)) {
+    report("Wi-Fi station start failed");
+    return false;
+  }
+#ifdef WATER_RIG_UCL_EDUROAM
+  wifi_config_t station{};
+  memcpy(station.sta.ssid, "eduroam", sizeof("eduroam") - 1);
+  station.sta.threshold.authmode = WIFI_AUTH_WPA2_ENTERPRISE;
+  if (esp_wifi_set_config(WIFI_IF_STA, &station) != ESP_OK ||
+      !eduroam::configure(rig_config::eapIdentity, rig_config::eapUsername,
+                          rig_config::eapPassword, rig_config::eapCa) ||
+      !WiFi.STA.connect()) {
+    WiFi.mode(WIFI_OFF);
+    report("Eduroam setup failed");
+    return false;
+  }
+#else
+  WiFi.begin(rig_config::wifiSsid, rig_config::wifiPassword);
+#endif
+  WiFi.setAutoReconnect(true);
+  return true;
+}
 
 bool readSnapshot(water_rig::Snapshot& sample) {
   uint8_t bytes[water_rig::kFrameSize];
@@ -48,9 +121,24 @@ bool publishSnapshot(const water_rig::Snapshot& sample, time_t now) {
 }
 
 void setup() {
+#if defined(WATER_RIG_DIAGNOSTICS) || defined(WATER_RIG_USB_SMOKE)
+  Serial.begin(115200);
+#endif
   if (!rig_config::enabled) {
+    report("Gateway networking disabled");
     return;
   }
+  if (!rig_config::brokerHost[0] || !rig_config::brokerCa[0] ||
+      !rig_config::telemetryTopic[0] || strpbrk(rig_config::telemetryTopic, "+#")) {
+    report("Gateway blocked: incomplete telemetry configuration");
+    return;
+  }
+#ifndef WATER_RIG_UCL_EDUROAM
+  if (!rig_config::timeServer[0]) {
+    report("Gateway blocked: select a UTC time server");
+    return;
+  }
+#endif
   Wire.begin();
   Wire.setClock(100000);
   Wire.setTimeOut(50);
@@ -63,19 +151,37 @@ void setup() {
   }
   snprintf(clientId, sizeof(clientId), "water-rig-%012llx",
            static_cast<unsigned long long>(ESP.getEfuseMac()));
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(rig_config::wifiSsid, rig_config::wifiPassword);
-  configTime(0, 0, rig_config::timeServer);
+  networkStarted = startWifi();
+  if (networkStarted) {
+    report("Waiting for Wi-Fi");
+#ifndef WATER_RIG_UCL_EDUROAM
+    configTime(0, 0, rig_config::timeServer);
+#endif
+  }
 }
 
 void loop() {
   delay(5);
-  if (!rig_config::enabled || WiFi.status() != WL_CONNECTED) {
+#ifdef WATER_RIG_USB_SMOKE
+  const uint32_t usbTick = millis();
+  if (usbTick - lastUsbSample >= 1000) {
+    lastUsbSample = usbTick;
+    const auto sample = water_rig::syntheticSample(usbSequence++);
+    Serial.printf("USB synthetic seq=%lu temperature=%.2f C stirring=%u RPM ph=%.2f\n",
+                  static_cast<unsigned long>(sample.sequence), sample.readings[0] / 100.0,
+                  unsigned(sample.readings[1]), sample.readings[2] / 100.0);
+  }
+#endif
+  if (!networkStarted) {
+    return;
+  }
+  if (WiFi.status() != WL_CONNECTED) {
+    report("Waiting for Wi-Fi");
     return;
   }
   const time_t now = time(nullptr);
-  if (now < 1704067200) {  // Wait for a usable UTC clock for TLS and telemetry.
+  if (now < kMinimumUtc) {
+    report("Wi-Fi connected: waiting for UTC");
     return;
   }
   const uint32_t tick = millis();
@@ -84,7 +190,12 @@ void loop() {
       return;
     }
     attempted = true;
-    mqtt.connect(clientId, rig_config::brokerUser, rig_config::brokerPassword);
+    report("Wi-Fi connected: connecting to MQTT");
+    if (mqtt.connect(clientId, rig_config::brokerUser, rig_config::brokerPassword)) {
+      report("MQTT connected");
+    } else {
+      report("MQTT connection failed");
+    }
     lastConnectAttempt = millis();
     return;
   }
