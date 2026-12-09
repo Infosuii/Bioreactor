@@ -20,6 +20,26 @@ from mock_controller import CHANNELS, SCENARIOS, MockControllerGateway
 STALE_AFTER = 5
 COMMAND_TIMEOUT = 5
 HISTORY_LENGTH = 300
+SERIAL_HISTORY_LENGTH = 180
+ACTIVITY_CHANNELS = {"heater", "stirrer", "ph_control"}
+ASSETS = {
+    "dashboard.css",
+    "dashboard.js",
+    "trend.js",
+    "fonts/geist.woff2",
+    "fonts/geist-mono.woff2",
+    "registry/feedback/connection-status.js",
+    "vessel.js",
+    "serial-monitor.js",
+    "registry/motion/number-flow.js",
+    "registry/motion/presence-transition.js",
+    "themes/water-rig.css",
+}
+ASSET_TYPES = {
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".woff2": "font/woff2",
+}
 
 
 def timestamp(seconds):
@@ -44,6 +64,8 @@ class Dashboard:
         self.gateway = gateway
         self.lock = Lock()
         self.history = deque(maxlen=HISTORY_LENGTH)
+        self.serial = deque(maxlen=SERIAL_HISTORY_LENGTH)
+        self.serial_sequence = 0
         self.commands = {}
         self.outbox = []
         self.controller_status = "starting"
@@ -54,7 +76,7 @@ class Dashboard:
             stream.write(json.dumps({"event": event, "recorded_at": timestamp(self.clock()),
                                      **fields}, allow_nan=False) + "\n")
 
-    def _record(self, sampled_at, readings, targets, target_command_ids=None):
+    def _record(self, sampled_at, readings, targets, target_command_ids=None, activity=None):
         if not isinstance(sampled_at, str):
             raise ValueError("Provide a timezone-aware sampled_at timestamp.")
         if sampled_at.endswith("Z"):
@@ -73,6 +95,11 @@ class Dashboard:
             if not all(number(value) for value in values.values()):
                 raise ValueError("Readings and applied targets must be finite numbers.")
         entry = {"sampled_at": timestamp(seconds), "readings": readings, "targets": targets}
+        if activity is not None:
+            if (not isinstance(activity, dict) or not activity.keys() <= ACTIVITY_CHANNELS
+                    or any(type(active) is not bool for active in activity.values())):
+                raise ValueError("Activity flags must be booleans for heater, stirrer or ph_control.")
+            entry["activity"] = activity
         if target_command_ids:
             entry["target_command_ids"] = target_command_ids
         self._log("telemetry", **entry)
@@ -83,7 +110,29 @@ class Dashboard:
         if self.mode != "live":
             raise ModeError("External telemetry is available in live mode.")
         with self.lock:
-            self._record(payload.get("sampled_at"), payload.get("readings"), payload.get("targets"))
+            self._record(payload.get("sampled_at"), payload.get("readings"), payload.get("targets"),
+                         activity=payload.get("activity"))
+
+    def _record_serial(self, lines, source):
+        if not lines:
+            return
+        self._log("serial", source=source, lines=lines)
+        received_at = timestamp(self.clock())
+        for line in lines:
+            self.serial_sequence += 1
+            self.serial.append({"id": self.serial_sequence, "received_at": received_at, "text": line})
+
+    def ingest_serial(self, payload):
+        if self.mode != "live":
+            raise ModeError("External serial output is available in live mode.")
+        lines = payload.get("lines")
+        if not isinstance(lines, list) or not 1 <= len(lines) <= 12 or any(
+            not isinstance(line, str) or not 1 <= len(line) <= 512 or "\n" in line or "\r" in line
+            for line in lines
+        ):
+            raise ValueError("Send 1–12 serial lines of up to 512 characters each.")
+        with self.lock:
+            self._record_serial(lines, "arduino")
 
     def _stale(self):
         return self.sample_time is None or self.clock() - self.sample_time >= STALE_AFTER
@@ -91,7 +140,7 @@ class Dashboard:
     def snapshot(self):
         with self.lock:
             state = {"mode": self.mode, "stale": self._stale(), "history": list(self.history),
-                     "commands": dict(self.commands)}
+                     "commands": dict(self.commands), "serial": list(self.serial)}
             if self.mode == "demo":
                 state["controller"] = self.controller_status
             return state
@@ -159,6 +208,7 @@ class Dashboard:
                     self._finish(command, **ack)
             if reply["sample"] is not None:
                 self._record(**reply["sample"])
+            self._record_serial(reply["serial_lines"], "mock")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -187,6 +237,9 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(HTTPStatus.OK, html, "text/html; charset=utf-8")
         elif self.path == "/api/state":
             self._reply(HTTPStatus.OK, self.server.dashboard.snapshot())
+        elif self.path.startswith("/assets/") and (asset := self.path.removeprefix("/assets/")) in ASSETS:
+            path = Path(__file__).with_name("assets") / asset
+            self._reply(HTTPStatus.OK, path.read_bytes(), ASSET_TYPES[path.suffix])
         else:
             self._reply(HTTPStatus.NOT_FOUND, {"error": "Unknown path."})
 
@@ -198,7 +251,8 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(HTTPStatus.FORBIDDEN, {"error": "Invalid origin."})
             return
         routes = {"/api/targets": self.server.dashboard.request,
-                  "/api/telemetry": self.server.dashboard.ingest}
+                  "/api/telemetry": self.server.dashboard.ingest,
+                  "/api/serial": self.server.dashboard.ingest_serial}
         if self.path not in routes:
             self._reply(HTTPStatus.NOT_FOUND, {"error": "Unknown path."})
             return

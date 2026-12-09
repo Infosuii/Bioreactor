@@ -44,7 +44,8 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(state["history"][-1]["targets"], requested)
         ids = {key: command["id"] for key, command in pending.items()}
         self.assertEqual(state["history"][-1]["target_command_ids"], ids)
-        self.assertEqual(self.events()[-1]["target_command_ids"], ids)
+        telemetry = [entry for entry in self.events() if entry["event"] == "telemetry"]
+        self.assertEqual(telemetry[-1]["target_command_ids"], ids)
         for key, value in requested.items():
             command = state["commands"][key]
             self.assertEqual(command["applied"], value)
@@ -52,8 +53,11 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(command["id"], pending[key]["id"])
             self.assertNotEqual(state["history"][-1]["readings"][key], value)
         self.assertEqual([entry["event"] for entry in self.events()],
-                         ["telemetry", *["command_requested"] * 3, *["command_result"] * 3,
-                          "telemetry"])
+                         ["telemetry", "serial", *["command_requested"] * 3,
+                          *["command_result"] * 3, "telemetry", "serial"])
+        self.assertEqual(state["history"][-1]["activity"],
+                         {"heater": True, "stirrer": True, "ph_control": True})
+        self.assertTrue(any("ACK  temperature target=31" in line["text"] for line in state["serial"]))
 
     def test_rejected_duplicate_and_stale_requests(self):
         demo = self.demo()
@@ -167,6 +171,12 @@ class DashboardTest(unittest.TestCase):
         status, html = send("GET", "/")
         self.assertEqual(status, 200)
         self.assertIn(b"Bioreactor dashboard", html)
+        self.assertIn(b"/assets/dashboard.js", html)
+        self.assertEqual(send("GET", "/assets/dashboard.js")[0], 200)
+        self.assertEqual(send("GET", "/assets/vessel.js")[0], 200)
+        self.assertEqual(send("GET", "/assets/serial-monitor.js")[0], 200)
+        self.assertEqual(send("GET", "/assets/fonts/geist.woff2")[0], 200)
+        self.assertEqual(send("GET", "/assets/../server.py")[0], 404)
         self.assertTrue(json.loads(send("GET", "/api/state")[1])["stale"])
         self.assertEqual(send("POST", "/api/telemetry", self.sample())[0], 200)
         self.assertEqual(send("POST", "/api/telemetry", self.sample())[0], 400)
@@ -176,6 +186,12 @@ class DashboardTest(unittest.TestCase):
         self.assertFalse(state["stale"])
         self.assertEqual(state["history"], [self.sample()])
         self.assertEqual(len(self.events()), 1)
+        self.assertEqual(send("POST", "/api/serial", {"lines": ["STARTUP", "TEMP 29.80"]})[0], 200)
+        self.assertEqual(send("POST", "/api/serial", {"lines": ["ok", "broken\nline"]})[0], 400)
+        serial = json.loads(send("GET", "/api/state")[1])["serial"]
+        self.assertEqual([line["text"] for line in serial], ["STARTUP", "TEMP 29.80"])
+        self.assertEqual([line["id"] for line in serial], [1, 2])
+        self.assertEqual(self.events()[-1]["source"], "arduino")
         self.now += 5
         self.assertTrue(json.loads(send("GET", "/api/state")[1])["stale"])
 
@@ -190,6 +206,8 @@ class DashboardTest(unittest.TestCase):
             live.ingest({**self.sample(), "sampled_at": timestamp(self.now + 10)})
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             live.ingest({**self.sample(), "sampled_at": "2026-12-01T00:00:00"})
+        with self.assertRaisesRegex(ValueError, "Activity flags"):
+            live.ingest({**self.sample(), "activity": {"heater": 1}})
         self.assertEqual(live.snapshot()["history"], [])
         self.assertFalse(self.log.exists())
 

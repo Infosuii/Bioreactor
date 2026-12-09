@@ -73,6 +73,7 @@ class MockController:
         self.readings = dict(self.targets)
         self.target_command_ids = {}
         self.feedback_available = True
+        self.started = False
 
     def apply(self, command):
         channel, value = command["channel"], command["requested"]
@@ -89,19 +90,40 @@ class MockController:
         if commands and self.scenario == "disconnect":
             return None
         acks = [] if self.scenario == "timeout" else [self.apply(command) for command in commands]
+        lines = []
+        if not self.started:
+            lines.append("BOOT Mock controller ready")
+            self.started = True
+        for ack in acks:
+            if ack["status"] == "accepted":
+                lines.append(f"ACK  {ack['channel']} target={ack['applied']:g} id={ack['id'][:8]}")
+            else:
+                lines.append(f"REJ  {ack['channel']} {ack['reason']} id={ack['id'][:8]}")
         if commands and self.scenario == "stale":
             self.feedback_available = False
+            lines.append("WARN Telemetry paused")
         sample = None
         if self.feedback_available:
             for channel in CHANNELS:
                 self.readings[channel] += (self.targets[channel] - self.readings[channel]) * 0.18
+            activity = {
+                "heater": self.targets["temperature"] - self.readings["temperature"] > 0.05,
+                "stirrer": self.readings["stirring"] > 0,
+                "ph_control": abs(self.targets["ph"] - self.readings["ph"]) > 0.02,
+            }
+            outputs = "  ".join(f"{key}={'ON' if active else 'OFF'}" for key, active in activity.items())
+            lines.append(
+                f"DATA {self.readings['temperature']:.2f} °C  {self.readings['stirring']:.1f} RPM  "
+                f"pH {self.readings['ph']:.2f}  |  {outputs}"
+            )
             sample = {
                 "sampled_at": request["sampled_at"],
                 "readings": self.readings,
                 "targets": self.targets,
                 "target_command_ids": self.target_command_ids,
+                "activity": activity,
             }
-        return {"acks": acks, "sample": sample}
+        return {"acks": acks, "sample": sample, "serial_lines": lines}
 
 
 def main():

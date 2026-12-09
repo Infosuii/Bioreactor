@@ -6,7 +6,15 @@ Python 3.10 or newer and a current browser are sufficient. Run from the reposito
 python3 dashboard/server.py --mode demo --log /tmp/bioreactor-demo.jsonl
 ```
 
-Open [the dashboard](http://127.0.0.1:8080/). Demo mode launches a separate mock controller process and exchanges JSON Lines over private stdin and stdout pipes. The controller provides a sample about once a second. Request 31.5 °C on the Temperature card. The acknowledgement and the last reported target should both reach 31.5 °C. A subsequent request of 36 °C should be rejected while the last reported target stays at 31.5 °C.
+Open [the dashboard](http://127.0.0.1:8080/). Demo mode launches a separate mock controller process and exchanges JSON Lines over private stdin and stdout pipes. The controller provides a sample about once a second.
+
+Select Temperature in the readings strip. In Target control, enter 31.5 °C and press **Request target**. The acknowledgement and reported target should both reach 31.5 °C. Request 36 °C to see a rejection while the reported target stays at 31.5 °C.
+
+Use the range selector above the chart to change how much history you see. Hover over the chart or focus it and use the arrow keys to inspect samples. The time, reading and target appear below the plot. Press Escape to return to the latest sample.
+
+The vessel shows which outputs the mock controller reports as on. Request a higher temperature to see the heater animate while the reading rises. The stirrer animates while it is on. The display holds still under reduced motion or when you pause it.
+
+The serial monitor at the bottom shows the mock controller's startup, sample and acknowledgement lines. Pause output to read a line while new messages arrive. The server keeps the latest 180 lines on screen and appends the full stream to the run log.
 
 The graph retains the latest 300 samples. The JSON Lines log records `command_requested`, `command_result` and `telemetry` events with UTC timestamps. A command ID links the requested value to its result. On acceptance, `command_result.applied` is the value in the acknowledgement. The first telemetry sample containing that ID in `target_command_ids` confirms the reported target.
 
@@ -38,6 +46,18 @@ MQTT and HTTP accept the same input. The team still needs to agree on the gatewa
 ```
 
 For a local smoke test, replace the example timestamp with the current UTC time immediately before posting. A successful sample is logged before it appears in the dashboard. Live mode is read-only. The course anomaly-detection stream stays separate from this dashboard.
+
+### Arduino output
+
+An adapter can include reported output flags in a telemetry sample, for example `"activity": {"heater": false, "stirrer": true}`. The accepted keys are `heater`, `stirrer` and `ph_control`. Omitted outputs show **No signal**. Stale samples stop driving the animation.
+
+Post Arduino text from the local adapter to `/api/serial` as `{"lines":["TEMP 29.8","STIR 580"]}`. Each batch accepts up to 12 lines of 512 characters. The monitor labels the time each line reached the dashboard. The forwarding script reads text from standard input and sends it to the loopback dashboard:
+
+```sh
+python3 dashboard/forward_serial.py --port 8080 < /tmp/arduino-capture.txt
+```
+
+Use a saved capture or pipe in the output of the serial reader already connected to the board. The dashboard and forwarder never open or write to the Arduino's port.
 
 ## Connect an MQTT broker
 
