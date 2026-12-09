@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bioreactor dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    font-family: system-ui, sans-serif;
+    color: #142c30;
+    background: #f0f6f5;
+  }
+  body { max-width: 1200px; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem; }
+  h1 { font-size: clamp(1.8rem, 4vw, 3rem); margin: 0; letter-spacing: -.045em; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  #status { margin: 0; font-weight: 650; }
+  #sample-time { margin: .45rem 0 1.5rem; color: #486164; }
+  #charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 1rem; }
+  article { background: white; border: 1px solid #cdddda; border-radius: 14px; padding: 1.25rem; }
+  .reading { font-size: 2.25rem; font-weight: 700; margin: .6rem 0 .1rem; }
+  .applied { margin: 0 0 1rem; color: #486164; }
+  canvas { width: 100%; height: 170px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 1rem; color: #486164; font-size: .85rem; }
+  .legend span::before { content: ""; display: inline-block; width: 1em; border-top: 2px solid #006c67; margin: 0 .35em .25em 0; }
+  .legend span + span::before { border-top: 2px dashed #995800; }
+  form { margin-top: 1.4rem; }
+  label { display: block; margin-bottom: .35rem; font-weight: 600; }
+  .controls { display: flex; align-items: stretch; gap: .5rem; }
+  input, button { font: inherit; border-radius: 6px; padding: .55rem .65rem; }
+  input { width: 0; min-width: 0; flex: 1; border: 1px solid #738b89; }
+  button { border: 1px solid transparent; background: #00635e; color: white; cursor: pointer; }
+  button:disabled { background: #e0e9e8; color: #435b5c; cursor: default; }
+  .result { font-size: .92rem; overflow-wrap: anywhere; margin-bottom: 0; min-height: 1.4em; }
+  [data-alert="true"] { color: #9b411e; }
+  [hidden] { display: none !important; }
+</style>
+<header>
+  <h1>Bioreactor dashboard</h1>
+  <p id="status" role="status">Connecting…</p>
+</header>
+<p id="sample-time">Waiting for the first sample.</p>
+<main id="charts" aria-label="Water rig telemetry"></main>
+<template id="channel">
+  <article>
+    <h2></h2>
+    <p class="reading">—</p>
+    <p class="applied">Applied target —</p>
+    <canvas role="img"></canvas>
+    <p class="legend"><span>Measured</span><span>Applied target</span></p>
+    <form hidden>
+      <label>New demo target</label>
+      <div class="controls">
+        <input type="number" step="any" required>
+        <button type="submit" disabled>Request</button>
+      </div>
+      <p class="result" role="status"></p>
+    </form>
+  </article>
+</template>
+<script>
+  const channels = {
+    temperature: {label: "Temperature", unit: "°C", precision: 2},
+    stirring: {label: "Stirring speed", unit: "RPM", precision: 1},
+    ph: {label: "pH", unit: "", precision: 2},
+  };
+  const byId = id => document.getElementById(id);
+  const cards = {};
+  let state = null;
+  let online = false;
+
+  function valueText(value, channel) {
+    return value.toFixed(channel.precision) + (channel.unit ? " " + channel.unit : "");
+  }
+
+  function commandText(command, channel) {
+    if (!command) return "";
+    const requested = valueText(command.requested, channel);
+    if (command.status === "pending") return "Pending · " + requested;
+    if (command.status === "accepted") return "Accepted · Applied " + valueText(command.applied, channel);
+    if (command.status === "timed_out") return "Timed out · " + command.reason;
+    return "Rejected · " + command.reason;
+  }
+
+  for (const [key, channel] of Object.entries(channels)) {
+    const article = byId("channel").content.firstElementChild.cloneNode(true);
+    const get = selector => article.querySelector(selector);
+    const card = {
+      reading: get(".reading"), applied: get(".applied"), canvas: get("canvas"),
+      form: get("form"), input: get("input"), button: get("button"), result: get(".result"),
+      sending: false, error: "",
+    };
+    cards[key] = card;
+    get("h2").textContent = channel.label;
+    get("label").htmlFor = "target-" + key;
+    card.input.id = "target-" + key;
+    card.canvas.setAttribute("aria-label", channel.label + " readings and applied targets over time");
+    byId("charts").append(article);
+    card.form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (card.button.disabled) return;
+      card.sending = true;
+      card.error = "";
+      update();
+      try {
+        const response = await fetch("/api/targets", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({channel: key, value: card.input.valueAsNumber}),
+        });
+        const command = await response.json();
+        if (!response.ok) throw new Error(command.error);
+        if (state.commands[key]?.id !== command.id) state.commands[key] = command;
+      } catch (error) {
+        card.error = error.message;
+      } finally {
+        card.sending = false;
+        update();
+      }
+    });
+  }
+
+  function draw(canvas, key, samples) {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    if (samples.length === 0) {
+      ctx.fillStyle = "#486164";
+      ctx.font = "13px system-ui";
+      ctx.fillText("Waiting for readings", 4, height / 2);
+      return;
+    }
+    const values = samples.flatMap(sample => [sample.readings[key], sample.targets[key]]);
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const padding = Math.max((high - low) * .1, key === "stirring" ? 2 : .05);
+    const top = 12;
+    const bottom = height - 28;
+    const left = 49;
+    const right = width - 7;
+    const end = Date.parse(samples.at(-1).sampled_at);
+    const start = Math.min(end - 1000, Date.parse(samples[0].sampled_at));
+    const x = sample => left + (Date.parse(sample.sampled_at) - start) / (end - start) * (right - left);
+    const y = value => bottom - (value - low + padding) / (high - low + 2 * padding) * (bottom - top);
+    ctx.font = "11px system-ui";
+    ctx.fillStyle = "#486164";
+    ctx.strokeStyle = "#d9e5e3";
+    for (let i = 0; i <= 4; i++) {
+      const tick = top + (bottom - top) * i / 4;
+      const value = high + padding - (high - low + 2 * padding) * i / 4;
+      ctx.beginPath();
+      ctx.moveTo(left, tick);
+      ctx.lineTo(right, tick);
+      ctx.stroke();
+      ctx.fillText(value.toFixed(channels[key].precision), 0, tick + 4, left - 4);
+    }
+    const format = time => new Date(time).toLocaleTimeString();
+    ctx.fillText(format(start), left, height - 6);
+    ctx.textAlign = "right";
+    ctx.fillText(format(end), right, height - 6);
+    ctx.lineWidth = 2;
+    for (const [field, color, dashed] of [["targets", "#995800", [5, 4]], ["readings", "#006c67", []]]) {
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.setLineDash(dashed);
+      ctx.beginPath();
+      samples.forEach((sample, i) => {
+        const previous = samples[i - 1];
+        const nextX = x(sample);
+        const nextY = y(sample[field][key]);
+        if (!previous || Date.parse(sample.sampled_at) - Date.parse(previous.sampled_at) >= 5000) {
+          ctx.moveTo(nextX, nextY);
+        } else {
+          if (field === "targets") ctx.lineTo(nextX, y(previous[field][key]));
+          ctx.lineTo(nextX, nextY);
+        }
+      });
+      ctx.stroke();
+      const last = samples.at(-1);
+      ctx.beginPath();
+      ctx.arc(x(last), y(last[field][key]), 2.5, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  function update() {
+    const samples = state?.history ?? [];
+    const latest = samples.at(-1);
+    const demo = state?.mode === "demo";
+    const stale = !online || state.stale;
+    const status = byId("status");
+    const mode = demo ? "Demo" : "Live telemetry";
+    const connection = !online ? "Disconnected" : stale ? "Data stale" : "Receiving readings";
+    status.textContent = state ? mode + " · " + connection : connection;
+    status.dataset.alert = stale;
+    byId("sample-time").textContent = latest
+      ? "Last sample " + new Date(latest.sampled_at).toLocaleString()
+      : "Waiting for the first sample.";
+    for (const [key, card] of Object.entries(cards)) {
+      const channel = channels[key];
+      const command = state?.commands[key];
+      card.reading.textContent = latest ? valueText(latest.readings[key], channel) : "—";
+      card.applied.textContent = "Applied target " + (latest ? valueText(latest.targets[key], channel) : "—");
+      card.form.hidden = !demo;
+      card.button.disabled = stale || card.sending || command?.status === "pending";
+      card.result.textContent = card.error || commandText(command, channel);
+      draw(card.canvas, key, samples);
+    }
+  }
+
+  async function refresh() {
+    try {
+      const response = await fetch("/api/state", {signal: AbortSignal.timeout(3000)});
+      if (!response.ok) throw new Error("Dashboard unavailable.");
+      state = await response.json();
+      online = true;
+    } catch {
+      online = false;
+    }
+    update();
+    setTimeout(refresh, 1000);
+  }
+
+  window.addEventListener("resize", update);
+  refresh();
+</script>
+</html>

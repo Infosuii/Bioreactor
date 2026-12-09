@@ -13,6 +13,10 @@ Group 17’s UCL ENGF0001 Engineering Challenges project designs and tests a con
 | [Course sources](docs/challenge-2/sources.md) | Moodle specification, kit guides, rubrics and supporting docs. |
 | [Stirrer firmware](firmware/Stirrer/Stirrer.ino) | Serial-controlled Arduino Nano ESP32 starter. |
 
+## Dashboard
+
+The [dashboard setup guide](dashboard/README.md) covers the local telemetry viewer, simulated setpoint requests and timestamped logs.
+
 ## Proposed system architecture
 
 In the proposal, a Nano ESP32 reads the sensors, runs the local control loops and applies validated setpoints. It communicates over 3.3 V I²C with an ESP32 DevKitC gateway, which exchanges readings and commands over Wi-Fi and MQTT. The dashboard presents readings and the values applied by the local controller. The logger keeps a record of measurements, targets and outputs.
