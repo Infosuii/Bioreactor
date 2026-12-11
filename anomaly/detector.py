@@ -1,18 +1,19 @@
 """Read-only detector for the ENGF0001 single_fault telemetry exercise."""
 
 import argparse
-from collections import Counter
 import csv
-from datetime import datetime, timezone
 import errno
-import os
 import hashlib
 import html
 import json
 import math
+import os
+import sys
+from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import median
-import sys
+from typing import NamedTuple
 
 HOST = "engf0001.cs.ucl.ac.uk"
 TOPICS = {
@@ -28,13 +29,25 @@ MAX_EVAL = 3600
 EVENT_GOAL = 3
 FIELDS = (
     "window_start",
+    "seconds",
     *NAMES,
+    "temperature_min_C",
+    "temperature_max_C",
     "score",
-    "largest_deviation",
+    "transition",
     "alarm",
     "label",
     "outcome",
 )
+
+
+class Window(NamedTuple):
+    seconds: int
+    mean: float
+    low: float
+    high: float
+    error: float
+    heater: float
 
 
 def number(value):
@@ -46,15 +59,25 @@ def number(value):
 def sample(payload):
     window = payload["window"]
     start = number(window["start"])
+    seconds = number(window["seconds"])
     if (
-        window.get("seconds", 1) != 1
-        or window.get("samples", 1) <= 0
+        seconds not in (1, 2)
+        or number(window["end"]) != start + seconds
         or int(start) != start
+        or type(window["samples"]) is not int
+        or window["samples"] <= 0
     ):
-        raise ValueError("expected a populated one-second window")
-    return int(start), (
-        number(payload["temperature_C"]["mean"])
-        - number(payload["setpoints"]["temperature_C"]),
+        raise ValueError("expected a populated one- or two-second summary")
+    temp = payload["temperature_C"]
+    mean, low, high = (number(temp[k]) for k in ("mean", "min", "max"))
+    if low > high or mean < low - 1e-8 or mean > high + 1e-8:
+        raise ValueError("invalid temperature range")
+    return int(start), Window(
+        int(seconds),
+        mean,
+        low,
+        high,
+        mean - number(payload["setpoints"]["temperature_C"]),
         number(payload["actuators_avg"]["heater_pwm"]),
     )
 
@@ -70,61 +93,124 @@ def label(payload):
     return int(count > 0)
 
 
-def score(features, model):
-    deviations = [
-        abs(x - m) / s for x, m, s in zip(features, model["centres"], model["scales"])
-    ]
-    biggest = max(range(len(deviations)), key=deviations.__getitem__)
-    return deviations[biggest], NAMES[biggest]
-
-
 def fit(rows):
-    ordered = [x for _, x in sorted(rows.items())[:TRAIN]]
+    ordered = sorted(rows.items())[:TRAIN]
     if len(ordered) < TRAIN:
-        raise ValueError(f"Need {TRAIN} valid healthy seconds")
-    training, validation = ordered[:200], ordered[200:]
-    columns = list(zip(*training))
-    centres = [median(col) for col in columns]
-    scales = [
-        max(floor, 1.4826 * median(abs(x - m) for x in col))
-        for m, col, floor in zip(centres, columns, FLOORS)
-    ]
-    model = dict(
-        features=NAMES,
-        centres=centres,
-        scales=scales,
-        scale_floors=FLOORS,
-        training_seconds=len(training),
-        validation_seconds=len(validation),
-    )
-    ranked = sorted(score(x, model)[0] for x in validation)
-    model["threshold"] = ranked[math.ceil(0.99 * len(ranked)) - 1]
-    return model
+        raise ValueError(f"Need {TRAIN} healthy windows")
+    # A normal window has sensor noise and small changes between consecutive means.
+    magnitudes = []
+    previous = None
+    for t, w in ordered:
+        magnitude = w.high - w.low
+        if previous and previous[0] == t:
+            magnitude = max(magnitude, abs(w.mean - previous[1]))
+        magnitudes.append(magnitude)
+        previous = t + w.seconds, w.mean
+    noise = sorted(magnitudes)[math.ceil(0.99 * len(magnitudes)) - 1]
+    return {
+        "method": "signed temperature steps",
+        "healthy_windows": TRAIN,
+        "healthy_p99_C": noise,
+        "threshold": max(0.1, 3 * noise),
+    }
 
 
-def predict(t, features, model):
-    value, biggest = score(features, model)
-    return dict(
-        window_start=t,
-        **dict(zip(NAMES, features)),
-        score=value,
-        largest_deviation=biggest,
-        alarm=int(value > model["threshold"]),
+class StepDetector:
+    """Track a negative sensor bias using only the current and earlier temperatures."""
+
+    def __init__(self, model):
+        self.threshold = model["threshold"]
+        self.end = None
+        self.level = None
+        self.active = False
+
+    def predict(self, t, w):
+        contiguous = self.end == t
+        if not contiguous:
+            self.active = False
+        previous = self.level if contiguous else w.mean
+        span = w.high - w.low
+        change = w.mean - previous
+        value = max(span, abs(change))
+        edge = "none" if contiguous else "start or gap"
+        level = w.mean
+        mixed = span > self.threshold
+        if mixed and contiguous:
+            # Both levels occur in this window. The endpoint furthest from the prior
+            # level estimates the new level; either transition overlaps the fault.
+            self.active = abs(w.low - previous) > abs(w.high - previous)
+            level = w.low if self.active else w.high
+            edge = "drop within window" if self.active else "rise within window"
+        elif contiguous and abs(change) > self.threshold:
+            self.active = change < 0
+            edge = "drop between windows" if self.active else "rise between windows"
+        self.end, self.level = t + w.seconds, level
+        return {
+            "window_start": t,
+            "seconds": w.seconds,
+            "temperature_error_C": w.error,
+            "heater_pwm": w.heater,
+            "temperature_min_C": w.low,
+            "temperature_max_C": w.high,
+            "score": value,
+            "transition": edge,
+            "alarm": int(mixed or self.active),
+        }
+
+
+def score_label(row, actual):
+    row["label"] = actual
+    row["outcome"] = (
+        ""
+        if actual is None
+        else (("TN", "FP") if actual == 0 else ("FN", "TP"))[row["alarm"]]
     )
+    return row
 
 
 def evaluate(rows, model):
-    results = []
-    for t, (features, actual) in sorted(rows.items()):
-        row = predict(t, features, model)
-        row["label"] = actual
-        row["outcome"] = (
-            ""
-            if actual is None
-            else (("TN", "FP") if actual == 0 else ("FN", "TP"))[row["alarm"]]
-        )
-        results.append(row)
-    return results
+    detector = StepDetector(model)
+    return [
+        score_label(detector.predict(t, w), actual)
+        for t, (w, actual) in sorted(rows.items())
+    ]
+
+
+def metrics(rows):
+    tally = Counter(r["outcome"] for r in rows)
+    return {
+        **{key: tally[key] for key in ("TP", "TN", "FP", "FN")},
+        "labelled": len(rows) - tally[""],
+        "unknown": tally[""],
+    }
+
+
+def baseline_metrics(healthy, primary):
+    # Reproduce the archived baseline using only one-second windows in both streams.
+    ordered = [
+        (w.error, w.heater) for _, w in sorted(healthy.items()) if w.seconds == 1
+    ]
+    if len(ordered) < TRAIN:
+        return None
+    columns = list(zip(*ordered[:200]))
+    centres = [median(col) for col in columns]
+    scales = [
+        max(floor, 1.4826 * median(abs(x - centre) for x in col))
+        for col, centre, floor in zip(columns, centres, FLOORS)
+    ]
+
+    def deviation(features):
+        return max(abs(x - c) / scale for x, c, scale in zip(features, centres, scales))
+
+    threshold = sorted(deviation(w) for w in ordered[200:300])[98]
+    return metrics(
+        [
+            score_label(
+                {"alarm": int(deviation([r[k] for k in NAMES]) > threshold)}, r["label"]
+            )
+            for r in primary
+        ]
+    )
 
 
 def episodes(rows):
@@ -132,7 +218,9 @@ def episodes(rows):
     found, run, previous = [], None, None
     for row in rows:
         t, actual = row["window_start"], row["label"]
-        adjacent = previous is not None and previous["window_start"] + 1 == t
+        adjacent = (
+            previous is not None and previous["window_start"] + previous["seconds"] == t
+        )
         if not adjacent or actual is None:
             run = None
         if adjacent and actual == 1 and previous["label"] == 0:
@@ -166,7 +254,7 @@ def timeline(folder, rows, threshold):
         (
             ("temperature_error_C", "Temp. error (°C)"),
             ("heater_pwm", "Heater duty"),
-            ("score", "Anomaly score"),
+            ("score", "Temp. step (°C)"),
             ("alarm", "Binary flag"),
         )
     ):
@@ -181,12 +269,12 @@ def timeline(folder, rows, threshold):
             previous = None
             for row in rows:
                 t = row["window_start"] - start
-                if previous is not None and t != previous + 1:
-                    times.append(previous + 0.5)
+                if previous is not None and t != previous:
+                    times.append(previous)
                     values.append(math.nan)
                 times.append(t)
                 values.append(row[name] if row[name] is not None else math.nan)
-                previous = t
+                previous = t + row["seconds"]
             axis.plot(
                 times,
                 values,
@@ -205,7 +293,9 @@ def timeline(folder, rows, threshold):
             axis.set_yticks([0, 1])
             axis.legend(loc="upper right", ncol=2)
     axes[-1].set_xlabel("Seconds since first evaluation window")
-    provenance = json.loads((folder / "source.json").read_text(encoding="utf-8"))["source"]
+    provenance = json.loads((folder / "source.json").read_text(encoding="utf-8"))[
+        "source"
+    ]
     figure.suptitle("Temperature fault evaluation\n" + provenance, fontsize=12)
     for ext in ("svg", "pdf"):
         tmp = folder / ("timeline.tmp." + ext)
@@ -219,6 +309,8 @@ class Run:
         self.rows = {"nofaults": {}, "single_fault": {}}
         self.diagnostics = Counter()
         self.model = None
+        self.live_detector = None
+        self.latest = None
 
     def accept(self, stream, payload):
         try:
@@ -231,12 +323,20 @@ class Run:
         if t in data:
             self.diagnostics[stream + "_duplicate"] += 1
             return
-        if data and t <= next(reversed(data)):
+        if data:
+            last = next(reversed(data))
+            last_window = data[last] if stream == "nofaults" else data[last][0]
+        if data and t < last + last_window.seconds:
             self.diagnostics[stream + "_out_of_order"] += 1
             return
         data[t] = features if stream == "nofaults" else (features, actual)
         if self.model is None and len(self.rows["nofaults"]) >= TRAIN:
             self.model = fit(self.rows["nofaults"])
+            self.live_detector = StepDetector(self.model)
+            for stamp, (w, _) in self.rows["single_fault"].items():
+                self.latest = self.live_detector.predict(stamp, w)
+        elif stream == "single_fault" and self.model is not None:
+            self.latest = self.live_detector.predict(t, features)
         return t
 
     def load(self):
@@ -251,16 +351,13 @@ class Run:
                             self.diagnostics[stream + "_invalid_json"] += 1
 
     def report(self, final=False):
-        if self.model is None:
+        if self.model is None or not self.rows["single_fault"]:
             return False
         rows = evaluate(self.rows["single_fault"], self.model)
-        if not rows:
-            return False
+        primary = [r for r in rows if r["seconds"] == 1]
         events = episodes(rows)
-        tally = Counter(r["outcome"] for r in rows)
-        tp, tn, fp, fn = (tally[k] for k in ("TP", "TN", "FP", "FN"))
-        scored = tp + tn + fp + fn
-        adequate = scored >= MIN_EVAL and len(events) >= EVENT_GOAL
+        counts = metrics(primary)
+        adequate = counts["labelled"] >= MIN_EVAL and len(events) >= EVENT_GOAL
         capped = len(rows) >= MAX_EVAL
         status = (
             "Capture target reached"
@@ -269,31 +366,63 @@ class Run:
             if capped
             else "Partial capture"
         )
-        meta = json.loads((self.folder / "source.json").read_text(encoding="utf-8"))
-        origin = html.escape(meta["source"])
+        source = json.loads((self.folder / "source.json").read_text())["source"]
         start = rows[0]["window_start"]
-        utc = datetime.fromtimestamp(start, timezone.utc).isoformat()
-        elapsed = rows[-1]["window_start"] - start + 1
-        model = self.model
-        detected_events = sum(any(r["alarm"] for r in e) for e in events)
+        elapsed = rows[-1]["window_start"] + rows[-1]["seconds"] - start
+        covered = sum(r["seconds"] for r in rows)
+        event_results = []
+        for event in events:
+            onset = event[0]["window_start"]
+            end = event[-1]["window_start"] + event[-1]["seconds"]
+            first = next((r for r in event if r["alarm"]), None)
+            event_results.append(
+                {
+                    "onset_s": onset - start,
+                    "duration_s": end - onset,
+                    "first_alarm_window_offset_s": first["window_start"] - onset
+                    if first is not None
+                    else None,
+                }
+            )
+        clear_times = {
+            e[-1]["window_start"] + e[-1]["seconds"] + i
+            for e in events
+            for i in range(5)
+        }
+        healthy_detector = StepDetector(self.model)
+        healthy_holdout = [
+            healthy_detector.predict(t, w)
+            for t, w in sorted(self.rows["nofaults"].items())[TRAIN:]
+        ]
         stats = dict(
             detector_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            detected_episodes=detected_events,
+            source=source,
             status=status,
-            source=meta["source"],
-            unique_seconds=len(rows),
+            **counts,
+            scored_seconds=counts["labelled"],
+            unlabelled_seconds=counts["unknown"],
+            unique_seconds=covered,
             elapsed_seconds=elapsed,
-            missing_seconds=elapsed - len(rows),
-            unlabelled_seconds=tally[""],
-            scored_seconds=scored,
-            TP=tp,
-            TN=tn,
-            FP=fp,
-            FN=fn,
+            missing_seconds=elapsed - covered,
+            one_second=counts,
+            two_second=metrics([r for r in rows if r["seconds"] == 2]),
+            all_windows=metrics(rows),
+            second_half=metrics(rows[len(rows) // 2 :]),
+            healthy_holdout_windows=len(healthy_holdout),
+            healthy_holdout_alarms=sum(r["alarm"] for r in healthy_holdout),
+            events=event_results,
             complete_episodes=len(events),
+            detected_episodes=sum(
+                e["first_alarm_window_offset_s"] is not None for e in event_results
+            ),
+            recovery_false_positive_windows=sum(
+                r["outcome"] == "FP" and r["window_start"] in clear_times for r in rows
+            ),
             diagnostics=dict(self.diagnostics),
         )
-        for name, obj in (("model", model), ("metrics", stats)):
+        baseline = baseline_metrics(self.rows["nofaults"], primary)
+        stats["original_one_second"] = baseline
+        for name, obj in (("model", self.model), ("metrics", stats)):
             atomic(self.folder / (name + ".json"), json.dumps(obj, indent=2) + "\n")
         tmp = self.folder / "predictions.tmp"
         with tmp.open("w", newline="") as file:
@@ -301,47 +430,71 @@ class Run:
             writer.writeheader()
             writer.writerows(rows)
         tmp.replace(self.folder / "predictions.csv")
-        event_items = []
-        for event in events:
-            onset = event[0]["window_start"]
-            hits = [r for r in event if r["alarm"]]
-            delay = (
-                str(hits[0]["window_start"] - onset) + " s"
-                if hits
-                else "missed throughout"
-            )
-            event_items.append(
-                f"<li>Onset +{onset - start} s; duration {len(event)} s; first alarm: {delay}.</li>"
-            )
-        onset_misses = sum(r["outcome"] == "FN" for e in events for r in e[:5])
-        recovery = {e[-1]["window_start"] + i for e in events for i in range(1, 6)}
-        recovery_fp = sum(
-            r["outcome"] == "FP" and r["window_start"] in recovery for r in rows
-        )
         if final:
-            timeline(self.folder, rows, model["threshold"])
-        plot = (
-            '<img src="timeline.svg" style="width:100%" alt="Temperature error, heater duty, anomaly score, alarm and reference label by second"><p><a href="timeline.pdf">Download figure as PDF</a></p>'
-            if (self.folder / "timeline.svg").exists()
-            else "<p>The full figure is generated at completion.</p>"
+            atomic(self.folder / "live.json", json.dumps(self.latest) + "\n")
+            timeline(self.folder, rows, self.model["threshold"])
+        result_sets = [
+            ("Original detector, 1 s", baseline),
+            ("Revised detector, 1 s", counts),
+            ("Revised detector, 2 s", stats["two_second"]),
+            ("Revised detector, all windows", stats["all_windows"]),
+        ]
+        table = []
+        for name, item in result_sets:
+            if item is not None:
+                values = [item[k] for k in ("TP", "TN", "FP", "FN")]
+                values.extend(
+                    ratio(a, b)
+                    for a, b in [
+                        (item["TP"], item["TP"] + item["FP"]),
+                        (item["TP"], item["TP"] + item["FN"]),
+                        (item["FP"], item["FP"] + item["TN"]),
+                    ]
+                )
+                table.append(
+                    "<tr><th>"
+                    + name
+                    + "</th>"
+                    + "".join(f"<td>{v}</td>" for v in values)
+                    + "</tr>"
+                )
+        event_list = "".join(
+            f"<li>+{e['onset_s']} s, duration {e['duration_s']} s, first alarm "
+            + (
+                "missed"
+                if e["first_alarm_window_offset_s"] is None
+                else f"+{e['first_alarm_window_offset_s']} s from the first positive window"
+            )
+            + ".</li>"
+            for e in event_results
         )
-        document = f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Simulator fault evaluation</title>
-<style>body{{max-width:900px;margin:3rem auto;padding:0 1rem;font:16px/1.5 system-ui;color:#192824}}svg{{width:100%;background:#f2f6f4}}h1,h2{{line-height:1.15}}</style>
-<h1>Temperature fault detection</h1><p>{origin} · {status} · {utc}</p>
-<p>{scored} labelled seconds, {tally[""]} unknown, {elapsed - len(rows)} missing. First valid sample to last: {elapsed} s.</p>
-<h2>Second-by-second results</h2><p>TP {tp} · TN {tn} · FP {fp} · FN {fn}. Precision {ratio(tp, tp + fp)}. Recall {ratio(tp, tp + fn)}. Healthy seconds flagged {ratio(fp, fp + tn)}.</p>
-<h2>Method</h2><p>The first 200 valid healthy seconds establish the median temperature error and heater duty and their scaled median absolute deviations. Minimum spreads are 0.01 °C and 0.001 duty units. The next 100 healthy seconds set the nearest-rank 99th percentile threshold ({model["threshold"]:.4g}). The larger absolute standardized deviation must exceed this fixed threshold to raise an alarm. Every accepted evaluation second uses the same model.</p>
-<p>A positive therm_voltage_bias count labels the second faulty, including partial windows. Empty counts mark healthy seconds; absent counts are unknown. Each measured second contributes once. Seconds on either side of a gap cannot establish a complete episode.</p>
-<h2>Fault timing</h2><p>{len(events)} complete episodes. {onset_misses} missed seconds in their first five seconds and {recovery_fp} false-positive seconds within five seconds after clearance. Inspect temperature error and heater effort below to distinguish delayed response, recovery or baseline noise; the timing alone cannot establish the cause.</p>
-<p>Second-by-second scoring weights long faults more heavily. As a supplementary event measure, an episode is detected if at least one alarm falls inside its known boundaries. This caught {detected_events} of {len(events)} complete episodes ({ratio(detected_events, len(events))}). Delays below show whether the first alarm was prompt.</p>
-<ul>{"".join(event_items)}</ul><h2>Timeline</h2><p>The dashed line is the fixed score threshold. Alarm is the prediction and label is the simulator reference.</p>{plot}</html>"""
+        plot = (
+            '<img src="timeline.svg" width="100%" alt="Temperature error, heater duty, '
+            'temperature step magnitude, and observed and predicted fault state over time">'
+            '<p><a href="timeline.pdf">Download figure (PDF)</a></p>'
+            if final
+            else ""
+        )
+        utc = datetime.fromtimestamp(start, timezone.utc).isoformat()
+        document = f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Temperature fault evaluation</title>
+<style>body{{max-width:900px;margin:3rem auto;padding:0 1rem;font:16px/1.5 system-ui;color:#192824}}th,td{{text-align:left;padding:.3rem .6rem}}table{{border-collapse:collapse}}tr{{border-bottom:1px solid #ddd}}</style>
+<h1>Temperature fault detection</h1><p>{html.escape(source)} · {status} · {utc}</p>
+<p>{len(rows)} windows cover {covered} of {elapsed} elapsed seconds. {stats["missing_seconds"]} seconds missing.
+The main comparison scores the {len(primary)} one-second windows. Each two-second summary has one aggregate label and contributes one observation to the separate two-second result.</p>
+<table><tr><th>Evaluation</th><th>TP</th><th>TN</th><th>FP</th><th>FN</th><th>Precision</th><th>Recall</th><th>False-positive rate</th></tr>{"".join(table)}</table>
+<h2>How the alarm works</h2><p>The sensor bias in this recording produces a sudden downward step in measured temperature. A downward step opens an alarm and an upward step clears it. A window spanning either transition includes faulty samples and raises an alarm for that window. Between steps the detector retains its state while the tank warms or cools. The chart shows step magnitude in degrees Celsius. The alarm can stay active with a small step.</p>
+<p>The first {TRAIN} healthy summaries set the threshold at {self.model["threshold"]:.3f} °C (three times the healthy 99th percentile of within-window temperature range or adjacent mean change, whichever is larger, with a 0.1 °C floor). Only current and past sensor readings enter prediction. A positive therm_voltage_bias count marks a faulty window during scoring. Missing counts remain unknown. The original comparison uses the archived median/MAD method on the same one-second windows.</p>
+<h2>Onset and recovery</h2><p>{stats["detected_episodes"]} of {len(events)} complete episodes detected. {stats["recovery_false_positive_windows"]} false-positive windows began in the five seconds after clearance. Timing is resolved only to the summary window.</p><ul>{event_list}</ul>
+<p>The remaining {len(healthy_holdout)} healthy-stream windows raised {stats["healthy_holdout_alarms"]} alarms. The labelled campus recording informed the design. An independent capture is needed to test repeatability. A fault already active at startup or across a gap can be missed. A sudden unrelated temperature jump can mimic a bias.</p>
+{plot}</html>"""
         atomic(self.folder / "report.html", document)
         return adequate or capped
 
 
 def collect(run, host=HOST, port=1883):
-    import paho.mqtt.client as mqtt
     from threading import Event
+
+    import paho.mqtt.client as mqtt
 
     done = Event()
     errors = []
@@ -382,8 +535,7 @@ def collect(run, host=HOST, port=1883):
             if t is None:
                 return
             if run.model and stream == "single_fault":
-                features, _ = run.rows[stream][t]
-                live = predict(t, features, run.model)
+                live = run.latest
                 atomic(run.folder / "live.json", json.dumps(live) + "\n")
                 print(
                     f"{t}  score={live['score']:.3f}  alarm={live['alarm']}", flush=True
@@ -391,7 +543,7 @@ def collect(run, host=HOST, port=1883):
             n = len(run.rows[stream])
             if n == 1 or n % 30 == 0:
                 status(
-                    f"Collecting: {len(run.rows['nofaults'])} healthy / {len(run.rows['single_fault'])} evaluation seconds."
+                    f"Collecting: {len(run.rows['nofaults'])} healthy / {len(run.rows['single_fault'])} evaluation windows."
                 )
                 if run.report():
                     done.set()
@@ -427,10 +579,12 @@ def lock_run(lock):
     try:
         if os.name == "nt":
             import msvcrt
+
             lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
         else:
             import fcntl
+
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as exc:
         if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
@@ -477,7 +631,7 @@ def main():
         if args.action == "replay":
             if run.model is None or not run.rows["single_fault"]:
                 sys.exit(
-                    "Need 300 healthy seconds and valid evaluation data before replay."
+                    "Need 300 healthy windows and valid evaluation data before replay."
                 )
             print(args.folder / "report.html")
         elif not completed:

@@ -41,6 +41,10 @@ Open items describe evidence available for the handover. Work done elsewhere can
 
 The combined Nano ESP32 bench sketch uses A0 for the pH conditioner, A1 and A2 for the two pump driver signals, and D2 for stirrer Hall feedback. The pump command labels map A1 to acid and A2 to alkali pending a water test. Heating uses its own board. [RigBench wiring and commands](../../firmware/RigBench/README.md)
 
+## Simulator results on 11 December
+
+The [campus replay](../../anomaly/results/campus-replay.md) covers eight complete temperature-bias episodes. On the 3,600 one-second windows, the revised detector recovered all 543 positive labels and reduced false positives from 2,597 to zero. Performance on a fresh fault capture remains unverified.
+
 ## Integration order
 
 1. Compare the kits and each teammate's current work. Write down the exact boards and parts, who owns each subsystem, and which firmware revision goes with each circuit.

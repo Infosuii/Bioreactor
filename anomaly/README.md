@@ -26,10 +26,26 @@ Send **`Group17-UCL-run.zip`** from your home folder to Tamim in the team chat. 
 
 To regenerate outputs offline, rerun the final command with `replay` in place of `collect`.
 
-## Method and stopping rule
+## Replay Om's campus recording
 
-Subscribe only to the course simulator's two required topics. Use the first 200 valid healthy seconds to estimate a median and a robust spread for temperature deviation from its own setpoint and heater duty. Set a threshold on the next 100 healthy seconds, then freeze the model. Apply it to every valid evaluation sample, including the early buffered seconds. The scorer reads the simulator's positive therm_voltage_bias count after prediction. Empty counts indicate a healthy window. Missing counts mean unknown. Duplicate and out-of-order seconds are excluded and counted. Gaps are left unscored.
+From the repository root after installing the dependencies, run the following. It extracts the raw inputs into a new working directory and prints the path to the regenerated report. It works offline.
 
-An ordinary run ends once it has at least 1,200 labelled evaluation seconds and three complete fault episodes. The 3,600-valid-second cap produces a report labelled limited coverage if labels or episodes were insufficient. The checks run every 30 messages, so the final count can exceed the target. These are project choices. The brief requires second-by-second scoring and interpreting errors around onset and clearance. Event detection and delay supplement the required confusion counts.
+```sh
+replay_dir=$(mktemp -d) &&
+unzip -j anomaly/results/Group17-UCL-run.zip '*/nofaults.jsonl' '*/single_fault.jsonl' '*/source.json' -d "$replay_dir" &&
+.venv/bin/python anomaly/detector.py replay "$replay_dir"
+```
+
+The [campus results](results/campus-replay.md) compare the original and revised detectors and link the figure and confusion counts.
+
+## How the detector works
+
+The first 300 healthy summaries establish the typical size of a temperature change. For each window, take the larger of its temperature range and the absolute change from the previous contiguous window's mean. The frozen step threshold is three times the 99th percentile of those observations, with a 0.1 °C minimum.
+
+A large downward step starts a negative-bias alarm. A large upward step clears it. If both levels occur within one window, the endpoint further from the previous level estimates the new state, and that window counts as overlapping a fault. The alarm persists during gradual temperature changes. On startup or after a gap, the detector resets, so it can miss a bias already in progress.
+
+The program predicts from temperature measurements before comparing the alarm with the reference. A positive `therm_voltage_bias` count means the fault occurred during that summary. Empty counts mean healthy and missing counts mean unknown. One-second summaries form the primary comparison. Two-second summaries update the detector state and are scored separately because their label gives no exact second of onset or clearance. Duplicate, overlapping and out-of-order summaries are excluded.
+
+Collection normally ends after 1,200 labelled one-second windows and three complete episodes. A cap of 3,600 valid evaluation windows also ends collection. The collector checks the goal every 30 messages. Run `cd anomaly && ../.venv/bin/python -m unittest -v` to check the detector against regression cases and the archived capture.
 
 [2026/27 simulator brief](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9461201)

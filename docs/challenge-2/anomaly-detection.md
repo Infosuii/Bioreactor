@@ -20,9 +20,9 @@ Useful payload keys from the course example are `window.start`, `window.end`, `w
 
 ## Run the detector
 
-The [Python implementation and operator guide](../../anomaly/README.md) cover automatic collection, training, scoring and replay. The local MQTT software check used generated inputs. Course performance figures require a labelled capture from the UCL simulator.
+The [Python implementation and operator guide](../../anomaly/README.md) cover automatic collection, training, scoring and replay. The local MQTT software check used generated inputs. Om’s campus capture and the revised detector are available for [offline replay and comparison](../../anomaly/results/campus-replay.md).
 
-## Detector design
+## Original proposal and evaluation plan
 
 1. Capture a representative healthy baseline from `nofaults`. Validate numeric fields and derive features such as temperature, pH and RPM errors against their own setpoints and corresponding actuator effort. Feedback can restore a sensor reading while higher actuator effort still reveals unusual behaviour.
 2. Fit fixed healthy centres and spreads. The proposal uses medians and a robust spread, with the largest normalised feature deviation as the score. Document the handling of features with near-zero spread. Pick alarm thresholds on healthy validation data and record any separate alarm entry/exit thresholds used to avoid flicker.
@@ -37,4 +37,4 @@ For binary scoring, document which label and overlap policy makes a window posit
 
 Plot fault onset and clear markers, detector score, alarm state, and relevant sensor or actuator traces against time. Explain misses just after onset and false alarms during recovery when the process takes time to return to baseline. Any alternative scoring method needs a justification and results alongside the required second-by-second score. For the live demo, show current data, score and alarm state. Bring a labelled replay to explain the evaluation if the live feed omits labels or a fault takes time to arrive.
 
-The 18 November subscribe-only connectivity check observed seven valid summaries per stream. Group 17 still needs detector metrics from an evaluation run.
+The 18 November subscribe-only connectivity check observed seven valid summaries per stream. The [campus replay](../../anomaly/results/campus-replay.md) records the measured results and the change from a fixed deviation threshold to signed temperature steps.

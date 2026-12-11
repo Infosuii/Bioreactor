@@ -1,0 +1,104 @@
+{
+  "detector_sha256": "a576a6c6de7f7968fba28ff0c2b9e51ab57c58e2bc665c6200ce2aefc1e14912",
+  "source": "UCL simulator \u00b7 engf0001.cs.ucl.ac.uk:1883",
+  "status": "Capture target reached",
+  "TP": 543,
+  "TN": 3057,
+  "FP": 0,
+  "FN": 0,
+  "labelled": 3600,
+  "unknown": 0,
+  "scored_seconds": 3600,
+  "unlabelled_seconds": 0,
+  "unique_seconds": 4030,
+  "elapsed_seconds": 4030,
+  "missing_seconds": 0,
+  "one_second": {
+    "TP": 543,
+    "TN": 3057,
+    "FP": 0,
+    "FN": 0,
+    "labelled": 3600,
+    "unknown": 0
+  },
+  "two_second": {
+    "TP": 30,
+    "TN": 185,
+    "FP": 0,
+    "FN": 0,
+    "labelled": 215,
+    "unknown": 0
+  },
+  "all_windows": {
+    "TP": 573,
+    "TN": 3242,
+    "FP": 0,
+    "FN": 0,
+    "labelled": 3815,
+    "unknown": 0
+  },
+  "second_half": {
+    "TP": 65,
+    "TN": 1843,
+    "FP": 0,
+    "FN": 0,
+    "labelled": 1908,
+    "unknown": 0
+  },
+  "healthy_holdout_windows": 3512,
+  "healthy_holdout_alarms": 0,
+  "events": [
+    {
+      "onset_s": 502,
+      "duration_s": 119,
+      "first_alarm_window_offset_s": 0
+    },
+    {
+      "onset_s": 679,
+      "duration_s": 48,
+      "first_alarm_window_offset_s": 0
+    },
+    {
+      "onset_s": 1075,
+      "duration_s": 5,
+      "first_alarm_window_offset_s": 0
+    },
+    {
+      "onset_s": 1120,
+      "duration_s": 259,
+      "first_alarm_window_offset_s": 0
+    },
+    {
+      "onset_s": 1615,
+      "duration_s": 35,
+      "first_alarm_window_offset_s": 0
+    },
+    {
+      "onset_s": 1789,
+      "duration_s": 69,
+      "first_alarm_window_offset_s": 0
+    },
+    {
+      "onset_s": 2755,
+      "duration_s": 53,
+      "first_alarm_window_offset_s": 0
+    },
+    {
+      "onset_s": 3555,
+      "duration_s": 15,
+      "first_alarm_window_offset_s": 0
+    }
+  ],
+  "complete_episodes": 8,
+  "detected_episodes": 8,
+  "recovery_false_positive_windows": 0,
+  "diagnostics": {},
+  "original_one_second": {
+    "TP": 543,
+    "TN": 460,
+    "FP": 2597,
+    "FN": 0,
+    "labelled": 3600,
+    "unknown": 0
+  }
+}
