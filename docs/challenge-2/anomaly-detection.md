@@ -18,7 +18,11 @@ Useful payload keys from the course example are `window.start`, `window.end`, `w
 
 [2026/27 MQTT brief](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9461201) · [Data analysis lecture, example payload](https://moodle.ucl.ac.uk/mod/resource/view.php?id=9105532)
 
-## Implement the proposed detector
+## Run the detector
+
+The [Python implementation and operator guide](../../anomaly/README.md) cover automatic collection, training, scoring and replay. The local MQTT software check used generated inputs. Course performance figures require a labelled capture from the UCL simulator.
+
+## Detector design
 
 1. Capture a representative healthy baseline from `nofaults`. Validate numeric fields and derive features such as temperature, pH and RPM errors against their own setpoints and corresponding actuator effort. Feedback can restore a sensor reading while higher actuator effort still reveals unusual behaviour.
 2. Fit fixed healthy centres and spreads. The proposal uses medians and a robust spread, with the largest normalised feature deviation as the score. Document the handling of features with near-zero spread. Pick alarm thresholds on healthy validation data and record any separate alarm entry/exit thresholds used to avoid flicker.
