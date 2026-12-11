@@ -1,30 +1,28 @@
 # Collect the Group 17 anomaly data on campus
 
-Om: use your laptop on **eduroam at UCL**, or a UCL lab machine with Python 3.9 or later. The program reads the course simulator. No rig, Arduino or VPN setup is needed on campus.
+**On your Linux laptop, connect to eduroam at UCL and open a terminal.** You need Git and Python 3.9 or newer. The collector reads the course simulator over Wi-Fi. The physical rig can stay unplugged.
 
-1. [Download this branch as a ZIP](https://github.com/Infosuii/Bioreactor/archive/refs/heads/anomaly/campus-capture.zip), extract it, then open Terminal or PowerShell **inside the extracted folder that contains `anomaly`**.
-2. Run the three commands for your operating system, one at a time. Leave the laptop awake and connected.
-
-**Windows PowerShell**
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r anomaly/requirements.txt
-.\.venv\Scripts\python.exe anomaly/detector.py collect "$HOME/Group17-UCL-run"
-```
-
-**macOS or Linux**
+**1. Get the code and start recording.** On the first run, paste this block:
 
 ```sh
-python3 -m venv .venv
-./.venv/bin/python -m pip install -r anomaly/requirements.txt
-./.venv/bin/python anomaly/detector.py collect "$HOME/Group17-UCL-run"
+git clone --branch anomaly/campus-capture --single-branch https://github.com/Infosuii/Bioreactor.git Group17-capture &&
+cd Group17-capture &&
+python3 -m venv .venv &&
+.venv/bin/python -m pip install -r anomaly/requirements.txt &&
+.venv/bin/python anomaly/detector.py collect "$HOME/Group17-UCL-run"
 ```
 
-3. Look for **Collecting** with increasing **healthy** and **evaluation** counts. A message saying **Waiting** means capture has not yet been confirmed. If both counts stay at zero for two minutes, check you are on UCL’s campus network and send Tamim the terminal message. If interrupted, rerun the last command on the same computer with the same folder to resume.
-4. Allow about **20–60 minutes of incoming samples**. Wait for **Finished**. Open `Group17-UCL-run` inside your user home folder and check `report.html`. Send Tamim a ZIP of **that whole run folder** in the team chat. On a shared lab computer, copy it to your own storage before signing out.
+If you already downloaded the branch, open a terminal in the folder containing `anomaly/` and start at the `python3 -m venv` line. If Linux reports that `venv` or `ensurepip` is unavailable, send the exact error to Tamim.
 
-The important files are `nofaults.jsonl`, `single_fault.jsonl` and `source.json` for offline replay. The folder also includes `predictions.csv`, `metrics.json`, `model.json` and the timeline figure. If the report says **Limited coverage**, still send it and flag the message. Team final report deadline: **Friday 18 December 2026 at 14:00 London time**. [Moodle submission](https://moodle.ucl.ac.uk/mod/assign/view.php?id=9105625)
+**2. Check it’s receiving data.** Look for **Collecting** and check that both **healthy** and **evaluation** counts increase. Leave the laptop awake and connected for about **20–60 minutes**. If it still says **Waiting** after two minutes, check the campus Wi-Fi and send the terminal message to the group. To resume an interrupted run, reopen the repo folder and repeat just the last command.
+
+**3. Send the results.** When the terminal says **Finished**, run:
+
+```sh
+(cd "$HOME" && python3 -m zipfile -c Group17-UCL-run.zip Group17-UCL-run)
+```
+
+Send **`Group17-UCL-run.zip`** from your home folder to Tamim in the team chat. It includes both original streams, their source, the scores and the report. If the report says **Limited coverage**, send it anyway and mention that. The team report is due **Friday 18 December at 14:00 London time**. [Moodle submission](https://moodle.ucl.ac.uk/mod/assign/view.php?id=9105625)
 
 To regenerate outputs offline, rerun the final command with `replay` in place of `collect`.
 
