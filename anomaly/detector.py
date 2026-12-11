@@ -4,7 +4,8 @@ import argparse
 from collections import Counter
 import csv
 from datetime import datetime, timezone
-import fcntl
+import errno
+import os
 import hashlib
 import html
 import json
@@ -204,7 +205,7 @@ def timeline(folder, rows, threshold):
             axis.set_yticks([0, 1])
             axis.legend(loc="upper right", ncol=2)
     axes[-1].set_xlabel("Seconds since first evaluation window")
-    provenance = json.loads((folder / "source.json").read_text())["source"]
+    provenance = json.loads((folder / "source.json").read_text(encoding="utf-8"))["source"]
     figure.suptitle("Temperature fault evaluation\n" + provenance, fontsize=12)
     for ext in ("svg", "pdf"):
         tmp = folder / ("timeline.tmp." + ext)
@@ -268,7 +269,7 @@ class Run:
             if capped
             else "Partial capture"
         )
-        meta = json.loads((self.folder / "source.json").read_text())
+        meta = json.loads((self.folder / "source.json").read_text(encoding="utf-8"))
         origin = html.escape(meta["source"])
         start = rows[0]["window_start"]
         utc = datetime.fromtimestamp(start, timezone.utc).isoformat()
@@ -339,8 +340,6 @@ class Run:
 
 
 def collect(run, host=HOST, port=1883):
-    vendor = Path(__file__).resolve().parents[1] / "dashboard" / "vendor"
-    sys.path[:0] = [str(p) for p in vendor.glob("paho_mqtt-*.whl")]
     import paho.mqtt.client as mqtt
     from threading import Event
 
@@ -424,17 +423,29 @@ def collect(run, host=HOST, port=1883):
         status("Finished. Open report.html and metrics.json for results and coverage.")
 
 
+def lock_run(lock):
+    try:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            sys.exit("This folder already has an active run.")
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("collect", "replay"))
     parser.add_argument("folder", type=Path)
     args = parser.parse_args()
     args.folder.mkdir(parents=True, exist_ok=True)
-    with (args.folder / ".lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            sys.exit("This folder already has an active run.")
+    with (args.folder / ".lock").open("a+b") as lock:
+        lock_run(lock)
         origin = args.folder / "source.json"
         source = f"UCL simulator · {HOST}:1883"
         if not origin.exists():
@@ -448,7 +459,7 @@ def main():
             )
         if (
             args.action == "collect"
-            and json.loads(origin.read_text())["source"] != source
+            and json.loads(origin.read_text(encoding="utf-8"))["source"] != source
         ):
             sys.exit("Choose a new folder to collect the UCL streams.")
         run = Run(args.folder)

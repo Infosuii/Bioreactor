@@ -1,22 +1,32 @@
-# Group 17 simulator detector
+# Collect the Group 17 anomaly data on campus
 
-On Tamim's Mac, the one-shot collector runs in the current login session and waits for the UCL network. Results appear in `~/Documents/Group17-anomaly/UCL-run`. Leave the Mac awake on UCL Wi-Fi or VPN. Temporary loss of the connection triggers a retry. Modern macOS requires any user authentication for campus VPN to be completed by its owner.
+Om: use your laptop on **eduroam at UCL**, or a UCL lab machine with Python 3.9 or later. The program reads the course simulator. No rig, Arduino or VPN setup is needed on campus.
 
-## Outputs
+1. [Download this branch as a ZIP](https://github.com/Infosuii/Bioreactor/archive/refs/heads/anomaly/campus-capture.zip), extract it, then open Terminal or PowerShell **inside the extracted folder that contains `anomaly`**.
+2. Run the three commands for your operating system, one at a time. Leave the laptop awake and connected.
 
-Open `status.txt` for collection progress. `nofaults.jsonl` and `single_fault.jsonl` retain the received payloads in arrival order. `source.json` identifies the source. After training, `live.json` shows the latest prediction. Once the run finishes, open `report.html` with its accompanying `timeline.svg`, or use `timeline.pdf` in the final report. `predictions.csv`, `model.json` and `metrics.json` support reproducing or inspecting every reported count. Simulator results belong in the final report. Review the plotted fault boundaries before attributing individual errors to controller recovery or sensor lag.
+**Windows PowerShell**
 
-## Start or resume manually
-
-From the repository root on macOS or Linux, use a Python 3.10+ virtual environment with `matplotlib==3.10.8` installed. The repository’s bundled Paho 2.1.0 wheel is loaded automatically. Set the output folder to a new directory for a new experiment, or the same directory to resume.
-
-```sh
-python anomaly/detector.py collect ~/Documents/Group17-anomaly/UCL-run
-python anomaly/detector.py replay ~/Documents/Group17-anomaly/UCL-run
-python -m unittest discover -s anomaly
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r anomaly/requirements.txt
+.\.venv\Scripts\python.exe anomaly/detector.py collect "$HOME/Group17-UCL-run"
 ```
 
-Replay after stopping the collector. A directory lock prevents concurrent writes. Output files are replaced atomically. Completed runs exit immediately on restart. A second invocation with a different folder starts an independent run.
+**macOS or Linux**
+
+```sh
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r anomaly/requirements.txt
+./.venv/bin/python anomaly/detector.py collect "$HOME/Group17-UCL-run"
+```
+
+3. Look for **Collecting** with increasing **healthy** and **evaluation** counts. A message saying **Waiting** means capture has not yet been confirmed. If both counts stay at zero for two minutes, check you are on UCL’s campus network and send Tamim the terminal message. If interrupted, rerun the last command on the same computer with the same folder to resume.
+4. Allow about **20–60 minutes of incoming samples**. Wait for **Finished**. Open `Group17-UCL-run` inside your user home folder and check `report.html`. Send Tamim a ZIP of **that whole run folder** in the team chat. On a shared lab computer, copy it to your own storage before signing out.
+
+The important files are `nofaults.jsonl`, `single_fault.jsonl` and `source.json` for offline replay. The folder also includes `predictions.csv`, `metrics.json`, `model.json` and the timeline figure. If the report says **Limited coverage**, still send it and flag the message. Team final report deadline: **Friday 18 December 2026 at 14:00 London time**. [Moodle submission](https://moodle.ucl.ac.uk/mod/assign/view.php?id=9105625)
+
+To regenerate outputs offline, rerun the final command with `replay` in place of `collect`.
 
 ## Method and stopping rule
 
