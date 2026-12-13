@@ -1,6 +1,6 @@
 # Group 17 water teaching rig
 
-UCL ENGF0001 Challenge 2, 2026/27. This repository holds Group 17's work toward a connected controller for the water-based teaching rig. It contains a laptop dashboard and logger, inert two-board firmware (Nano ESP32 controller and ESP32 gateway), standalone bench sketches, pH calibration evidence and an offline anomaly-detector replay for the course simulator.
+UCL ENGF0001 Challenge 2, 2026/27. For the software demo, start at [Quickstart](#quickstart). For the report, go straight to the [campus replay results](anomaly/results/campus-replay.md). This repository holds Group 17's work toward a connected controller for the water-based teaching rig. It contains a laptop dashboard and logger, inert two-board firmware (Nano ESP32 controller and ESP32 gateway), standalone bench sketches, pH calibration evidence and course-simulator capture and replay results.
 
 None of the firmware in [firmware/](firmware/README.md) reads a sensor or drives an output. The fitted rig, its control loops and the external broker path have not been tested from this repository. See [Status](#status).
 
@@ -50,10 +50,10 @@ With `--log`, every mode writes the same JSON Lines format. The [proposal](docs/
 | --- | --- |
 | Demo | [Dashboard guide](dashboard/README.md): demo scenarios, two-board link, live telemetry and MQTT. The [FlowFuse view](flowfuse/README.md) runs on the same Python backend. |
 | Firmware | [Firmware guide](firmware/README.md): I²C and MQTT contracts, compile targets, Wi-Fi options, the [synthetic command demo](firmware/README.md#synthetic-command-demo) and the [next bench check](firmware/README.md#next-bench-check). |
-| Bench sketches | [bench/](bench/README.md): standalone heating, stirrer, pump, combined RigBench and Uno pH sketches. |
+| Bench sketches | [bench/](bench/README.md): standalone heating, stirrer, pump, combined RigBench and Uno pH sketches. See the [Uno pH circuit](docs/ph-probe-circuit.md). |
 | Evidence | [pH buffer calibration, 2 December 2026](evidence/ph-probe/2026-12-02-buffer-run/README.md): raw CSVs, fit and plot. |
 | Handover | [Challenge 2 handover](docs/challenge-2/README.md): requirements, evidence and open items, plus the [build guide](docs/challenge-2/build.md), [assessment and demo notes](docs/challenge-2/assessment.md) and [course sources](docs/challenge-2/sources.md). |
-| Anomaly detection | [Offline replay](anomaly/README.md) for the course simulator feed, kept separate from the rig dashboard. |
+| Anomaly detection | [Simulator analysis](anomaly/README.md): campus capture, report results and separate synthetic tests. |
 | Tests | [Run the tests](#tests) below. |
 
 ## Status
@@ -65,7 +65,7 @@ Checked on 13 December 2026 against the working tree. Hardware results come from
 | Laptop demo, mock and two-board simulation | Dashboard unit tests, plus an HTTP request to the running server that was acknowledged and then confirmed by telemetry in each link. |
 | I²C snapshot and command wire formats | C++ host tests for both, plus the Python simulation checked against the same golden frames and serial transcripts. |
 | USB link handling | Tested through a pseudo-terminal standing in for the gateway port. No real board. |
-| Anomaly replay | Unit tests and synthetic fixtures. [Results](anomaly/README.md#run-the-synthetic-replays) |
+| Anomaly replay | Unit tests and synthetic fixtures. [Synthetic replay guide](anomaly/synthetic-replay.md#run-the-synthetic-replays) |
 | Uno pH probe calibration | pH 4, 7 and 10 buffers on 2 December. [Evidence](evidence/ph-probe/2026-12-02-buffer-run/README.md) |
 | Stirrer start and stop | Team report on 2 December, with no saved log. [Handover](docs/challenge-2/README.md#evidence-available-on-2-december) |
 
@@ -76,7 +76,7 @@ Checked on 13 December 2026 against the working tree. Hardware results come from
 | Gateway Wi-Fi, eduroam and MQTT broker path | Needs an approved network, broker, CA and topic. |
 | FlowFuse view | No recorded run. |
 | Fitted sensors, actuators and control loops | Heating, stirring under load, pH dosing and the integrated rig. [Open items](docs/challenge-2/README.md#evidence-available-on-2-december) |
-| Course-feed replay in this checkout | This checkout has synthetic fixtures. The recorded course-feed replay is in [PR #4](https://github.com/Infosuii/Bioreactor/pull/4); it is not an independent validation run. |
+| Independent course-feed validation | The [11 December campus replay](anomaly/results/campus-replay.md) used the same capture to revise and evaluate the detector. A fresh validation run is still needed. |
 
 ## Tests
 

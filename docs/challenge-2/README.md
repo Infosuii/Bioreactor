@@ -30,16 +30,20 @@ The course asks the team to justify its chosen operating setpoints. The proposal
 | --- | --- | --- |
 | Team design | [Proposal and circuit slide](../Group-17-Proposal.pdf) and [system diagram](../system-architecture.svg). The repo PDF includes a later Uno circuit slide. | Exact as-built board allocation, integrated pin map, final component values and current subsystem owners. The revision of the deck attached to the Moodle submission was not verified. |
 | Stirrer | [Nano ESP32 serial-controlled starter](../../bench/Stirrer/Stirrer.ino). The checked-in sketch compiled for `esp32:esp32:nano_nora` using core 4.0.0. On 2 December, Tamim reported that the motor started on `RPM 600` and stopped on `STOP`. | Record the tested revision and load. Check Hall signal levels, tachometer readings, the loaded speed range and the response to setpoint changes. |
-| pH | Uno R3 bench schematic in the proposal and [wiring notes on the pH branch](https://github.com/Infosuii/Bioreactor/blob/851d3ad/docs/ph-probe-circuit.md). On 2 December, the [Uno bench sketch](../../bench/pH/ph_probe_test/ph_probe_test.ino) was calibrated with pH 4, 7 and 10 buffers. The [raw readings and calibration plot](../../evidence/ph-probe/2026-12-02-buffer-run/README.md) include a repeat check in the pH 10 buffer that averaged 10.0078 over 60 readings. | Fitted pump ratings, drive circuit and pin numbers, independent pH validation and checks on the integrated controller board. |
+| pH | Uno R3 bench schematic in the proposal and [Uno pH probe wiring notes](../ph-probe-circuit.md). On 2 December, the [Uno bench sketch](../../bench/pH/ph_probe_test/ph_probe_test.ino) was calibrated with pH 4, 7 and 10 buffers. The [raw readings and calibration plot](../../evidence/ph-probe/2026-12-02-buffer-run/README.md) include a repeat check in the pH 10 buffer that averaged 10.0078 over 60 readings. | Fitted pump ratings, drive circuit and pin numbers, independent pH validation and checks on the integrated controller board. |
 | Heating | [Nano ESP32 bench sketch](../../bench/Heating/Heating.ino) with an explicit start command, latched faults and calibration checks. | Revised circuit and hardware cutoff, thermometer calibration, temperature tracking plots and a powered bench test. |
 | Gateway and dashboard | [Inert firmware](../../firmware/README.md), [Python dashboard and logger](../../dashboard/README.md) and [FlowFuse view](../../flowfuse/README.md). The opt-in [synthetic command demo](../../firmware/README.md#synthetic-command-demo) carries a dashboard request through the gateway to the inert controller over I²C and returns the correlated acknowledgement and telemetry. This has been checked in host tests and a laptop simulation only. | Compile and bench verification of the two boards, including the command-demo builds, fitted sensors and the read-only broker path. Physical command integration with real actuators remains outside this checkout. |
-| Simulator detector | A read-only check on 18 November received seven valid messages on each of the four topics at about 1 Hz. | Detector implementation, clean training capture, labelled evaluation, fault timeline and live demo run. |
+| Simulator detector | [Campus capture replay](../../anomaly/results/campus-replay.md), alongside separate [synthetic fixtures](../../anomaly/synthetic-replay.md). | Independent evaluation on a fresh capture remains open. |
 
 Open items describe evidence available for the handover. Work done elsewhere can be recorded here with a link to the actual code, circuit, or test log.
 
 ## Bench wiring update on 9 December
 
 The combined Nano ESP32 bench sketch uses A0 for the pH conditioner, A1 and A2 for the two pump driver signals, and D2 for stirrer Hall feedback. The pump command labels map A1 to acid and A2 to alkali pending a water test. Heating uses its own board. [RigBench wiring and commands](../../bench/RigBench/README.md)
+
+## Simulator results on 11 December
+
+The [campus replay](../../anomaly/results/campus-replay.md) covers eight complete temperature-bias episodes. On the 3,600 one-second windows, the revised detector recovered all 543 positive labels and reduced false positives from 2,597 to zero. Performance on a fresh fault capture remains unverified.
 
 ## Integration order
 
