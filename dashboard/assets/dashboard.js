@@ -11,6 +11,11 @@ const channels = {
   ph: {label: "pH", unit: "", digits: 2, range: "pH 3–7"},
 };
 const failureLabels = {rejected: "Rejected", timed_out: "Timed out", disconnected: "Disconnected"};
+const demoLinks = {
+  mock: {source: "Simulated readings", peer: "Mock controller"},
+  "two-board-sim": {source: "Synthetic I²C · simulated gateway", peer: "Simulated gateway"},
+  serial: {source: "Synthetic I²C · USB gateway", peer: "USB gateway"},
+};
 
 const byId = id => document.getElementById(id);
 const samplesTime = new Intl.DateTimeFormat("en-GB", {
@@ -138,17 +143,18 @@ function connection() {
 
 function renderRigStatus(latest, stale) {
   const demo = state?.mode === "demo";
+  const link = demoLinks[state?.link] ?? demoLinks.mock;
   const mqttStatus = {
     subscribed: "MQTT subscribed", disconnected: "MQTT disconnected",
     "subscription failed": "MQTT subscription failed", subscribing: "Subscribing to MQTT",
     connecting: "Connecting to MQTT",
   };
-  byId("data-source").textContent = demo ? "Simulated readings" :
+  byId("data-source").textContent = demo ? link.source :
     latest?.source === "synthetic-i2c" ? "Synthetic I²C" :
     state?.mqtt ? "MQTT telemetry" : state ? "Local telemetry adapter" : "—";
   byId("source-connection").textContent = !online ? connection()[1] :
-    demo ? (state.controller === "connected" ? "Mock controller connected" :
-      state.controller === "disconnected" ? "Mock controller disconnected" : "Mock controller starting") :
+    demo ? `${link.peer} ${state.controller === "connected" ? "connected" :
+      state.controller === "disconnected" ? "disconnected" : "starting"}` :
     mqttStatus[state.mqtt] ?? "Local dashboard connected";
 
   const freshness = byId("sample-freshness");
@@ -198,7 +204,7 @@ function render() {
   announced.set(selected, confirmed ? command.id : null);
 
   showConnection(byId("connection"), ...connection());
-  byId("mode").textContent = demo ? "Demo mode" :
+  byId("mode").textContent = demo ? (state.link && state.link !== "mock" ? "Demo mode · Two-board gateway" : "Demo mode") :
     latest?.source === "synthetic-i2c" ? "Synthetic I²C telemetry · Read-only" :
     state ? "Live telemetry · Read-only" : "Connecting";
   byId("mode").dataset.demo = demo;

@@ -451,7 +451,8 @@ time { font: 500 .8125rem/1.3 var(--font-code); font-variant-numeric: tabular-nu
 .serial-line time { color: var(--vessel-muted); line-height: inherit; }
 .serial-line span { white-space: pre-wrap; overflow-wrap: anywhere; }
 .serial-line span[data-kind="ACK"] { color: var(--vessel-signal); }
-.serial-line span:is([data-kind="REJ"], [data-kind="WARN"]) { color: var(--vessel-heat); }
+.serial-line span:is([data-kind="REJ"], [data-kind="WARN"], [data-kind="ERR"]) { color: var(--vessel-heat); }
+.serial-line span[data-kind=">"] { color: var(--vessel-muted); }
 
 @media (max-width: 1080px) {
   .workspace {

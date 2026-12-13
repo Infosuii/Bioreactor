@@ -1,6 +1,8 @@
 # Inert controller and gateway
 
-[WaterRigController](WaterRigController/WaterRigController.ino) generates synthetic readings on the Nano ESP32 at one-second intervals from boot. The loop runs independently of I²C requests, USB and the network. It uses no sensors or actuators. [WaterRigGateway](WaterRigGateway/WaterRigGateway.ino) polls snapshots as the I²C controller and publishes telemetry only. The mock command path is in the [Python dashboard](../dashboard/README.md).
+[WaterRigController](WaterRigController/WaterRigController.ino) generates synthetic readings on the Nano ESP32 at one-second intervals from boot. The loop runs independently of I²C requests, USB and the network. It uses no sensors or actuators. [WaterRigGateway](WaterRigGateway/WaterRigGateway.ino) polls snapshots as the I²C controller and publishes telemetry only. The [synthetic command demo](#synthetic-command-demo) is a separate opt-in build of both sketches. The laptop-only simulations of both paths are in the [Python dashboard](../dashboard/README.md).
+
+[Compile](#compile) · [USB first](#usb-first) · [Wi-Fi after USB](#wi-fi-after-usb) · [Synthetic command demo](#synthetic-command-demo) · [Next bench check](#next-bench-check) · [Project overview](../README.md)
 
 | Interface | Contract |
 | --- | --- |
@@ -75,6 +77,40 @@ The stock Arduino-ESP32 3.3.5 SDK lacks certificate-date checks, so this build r
 
 Once the gateway publishes a synthetic sample to the agreed broker topic, start the laptop in [dashboard live mode](../dashboard/README.md#connect-an-mqtt-broker) and check the timestamp and sequence. The GUI remains read-only.
 
+## Synthetic command demo
+
+Compile both sketches with `WATER_RIG_COMMAND_DEMO` to add a two-way path. The laptop sends a target over the gateway's USB serial port, the gateway relays it over I²C, and the controller's acknowledgement and telemetry return the same way. The controller changes numbers in an integer model ([WaterRigCommand.h](libraries/WaterRigSnapshot/src/WaterRigCommand.h)). It reads no sensor and drives no pin. The gateway build requires networking disabled and refuses Wi-Fi, eduroam, diagnostic or smoke flags, so commands never reach MQTT. Without the flag, both sketches behave as described above. A default controller ignores I²C writes and the gateway reports that it does not answer the command register.
+
+| Layer | Contract |
+| --- | --- |
+| I²C registers | A one-byte write selects `0x00` v1 snapshot (default), `0x01` acknowledgement or `0x02` state. Each read returns to `0x00`, so the read-only gateway is unaffected. |
+| Command, 9 bytes | `0xC1`, LE u32 command sequence, channel (0 temperature, 1 stirring, 2 pH), LE u16 value in snapshot units, CRC-8. Writing it also selects the acknowledgement register. |
+| Acknowledgement, 11 bytes | `0xA1`, LE u32 sequence, channel, status (1 accepted, 2 rejected), reason (1 out of range, 2 stale sequence, 3 invalid channel), LE u16 applied value, CRC-8. |
+| State v2, 30 bytes | Snapshot v1 layout with version `2`, then three LE u32 command sequences that set each reported target (0 = boot default), CRC-8. |
+| Controller rules | It applies one command per loop, outside the I²C callback. Sequences must increase. The demo ranges are 25–35 °C, 500–1000 RPM and pH 3–7. The gateway resumes from the sequence in the acknowledgement register, so a gateway restart cannot reuse one. |
+| USB serial, 115200 baud | Laptop → `HELLO?` or `CMD <32-hex id> <channel> <value>`. Gateway → `HELLO water-rig-gateway command-demo synthetic v1`, `ACK <id> <i2c seq> <channel> accepted <value>`, `… rejected <reason>`, `… unconfirmed no_ack`, `TEL {json}` once per new controller sample, `LOG …` when controller health changes, or `ERR malformed`. |
+
+[CommandDemo.h](WaterRigGateway/CommandDemo.h) holds the gateway relay without Arduino headers. The host test runs it against the controller register file through a fake I²C bus:
+
+```sh
+c++ -std=c++11 -Wall -Wextra -Werror -I firmware/libraries/WaterRigSnapshot/src \
+  firmware/test_command.cpp -o /tmp/water-rig-command-test
+/tmp/water-rig-command-test
+```
+
+These are the board builds. Neither has been compiled with the Espressif core or flashed from this checkout.
+
+```sh
+arduino-cli compile --fqbn esp32:esp32:nano_nora --libraries firmware/libraries \
+  --build-property 'compiler.cpp.extra_flags=-DWATER_RIG_COMMAND_DEMO' firmware/WaterRigController
+arduino-cli compile --fqbn esp32:esp32:esp32 --libraries firmware/libraries \
+  --build-property 'compiler.cpp.extra_flags=-DWATER_RIG_COMMAND_DEMO' firmware/WaterRigGateway
+```
+
+Use `esp32:esp32:nano_nora` for the gateway if it is a second Nano ESP32. Run the laptop side with [`--demo-link two-board-sim`](../dashboard/README.md#two-board-gateway-demo) without hardware or with `--demo-link serial` for the boards.
+
 ## Next bench check
 
 Ask the demonstrator to confirm the gateway variant and 3.3 V I²C pinout. With sensors and actuators disconnected, capture synthetic samples from the two boards on the agreed telemetry topic. Power-cycle the gateway while the controller stays powered. Save the JSON Lines log showing the sequence gap, stale indication and recovery.
+
+For the command demo, flash both command-demo builds with nothing attached except the I²C wires, common ground and USB. Open the gateway port in a serial monitor and send `HELLO?` to confirm the identity line and `TEL` output. Close the monitor and run the dashboard with `--demo-link serial`. Request one in-range and one out-of-range target per channel. Then power-cycle each board in turn and save the log. Check that ESP32-S3 target mode answers a register-select write followed by a separate read with the selected register. The simulation assumes this and it has not been verified on hardware.

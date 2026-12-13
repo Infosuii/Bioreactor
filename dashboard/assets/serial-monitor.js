@@ -8,13 +8,14 @@ export function createSerialMonitor(output, sourceLabel, empty, toggle) {
   let lastLine;
 
   function render() {
-    sourceLabel.textContent = state?.mode === "demo" ? "Mock controller serial" :
+    const gateway = state?.link === "two-board-sim" || state?.link === "serial";
+    sourceLabel.textContent = state?.mode === "demo" ? (gateway ? "Gateway USB serial" : "Mock controller serial") :
       state?.mode === "live" ? "Forwarded Arduino serial" : "Waiting for controller";
     if (paused) return;
     const lines = state?.serial ?? [];
     const latest = lines.at(-1);
     empty.hidden = Boolean(latest);
-    empty.textContent = state?.mode === "demo" ? "Waiting for mock controller output" : "Waiting for forwarded Arduino output";
+    empty.textContent = state?.mode === "demo" ? (gateway ? "Waiting for gateway output" : "Waiting for mock controller output") : "Waiting for forwarded Arduino output";
     toggle.disabled = !latest;
     if (latest?.id === lastLine?.id && latest?.received_at === lastLine?.received_at) return;
     const follow = output.scrollHeight - output.clientHeight - output.scrollTop < 24;

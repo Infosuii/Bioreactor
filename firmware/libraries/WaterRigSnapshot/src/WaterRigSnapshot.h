@@ -25,15 +25,20 @@ inline uint16_t getWord(const uint8_t* bytes) {
   return static_cast<uint16_t>(bytes[0] | (uint16_t(bytes[1]) << 8));
 }
 
-inline uint8_t checksum(const uint8_t* bytes) {
+// CRC-8, polynomial 0x07, initial value 0, over the first `size` bytes.
+inline uint8_t crc8(const uint8_t* bytes, size_t size) {
   uint8_t crc = 0;
-  for (size_t i = 0; i < kFrameSize - 1; ++i) {
+  for (size_t i = 0; i < size; ++i) {
     crc ^= bytes[i];
     for (int bit = 0; bit < 8; ++bit) {
       crc = uint8_t((crc << 1) ^ ((crc & 0x80) ? 0x07 : 0));
     }
   }
   return crc;
+}
+
+inline uint8_t checksum(const uint8_t* bytes) {
+  return crc8(bytes, kFrameSize - 1);
 }
 
 inline void encode(const Snapshot& sample, uint8_t* bytes) {

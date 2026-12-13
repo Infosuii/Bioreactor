@@ -12,6 +12,16 @@
 #include "DisabledConfig.h"
 #endif
 
+#ifdef WATER_RIG_COMMAND_DEMO
+#include "CommandDemo.h"
+static_assert(!rig_config::enabled, "The command demo must have networking disabled.");
+#if defined(WATER_RIG_USB_SMOKE) || defined(WATER_RIG_WIFI_CHECK) || \
+    defined(WATER_RIG_DIAGNOSTICS) || defined(WATER_RIG_UCL_EDUROAM) || \
+    defined(WATER_RIG_UCL_STARTER)
+#error "The command demo runs alone, offline, over USB serial."
+#endif
+#endif
+
 #if defined(WATER_RIG_UCL_EDUROAM) && defined(WATER_RIG_UCL_STARTER)
 #error "Select one eduroam mode."
 #elif defined(WATER_RIG_UCL_EDUROAM)
@@ -155,9 +165,82 @@ bool publishSnapshot(const water_rig::Snapshot& sample, time_t now) {
   return formatTelemetry(sample, timestamp, payload, sizeof(payload)) &&
          mqtt.publish(rig_config::telemetryTopic, payload, false);
 }
+
+#ifdef WATER_RIG_COMMAND_DEMO
+class WireBus : public command_demo::Bus {
+ public:
+  bool write(const uint8_t* bytes, size_t size) override {
+    Wire.beginTransmission(water_rig::kAddress);
+    Wire.write(bytes, size);
+    return Wire.endTransmission() == 0;
+  }
+
+  size_t read(uint8_t* bytes, size_t size) override {
+    const size_t count = Wire.requestFrom(water_rig::kAddress, size);
+    size_t received = 0;
+    while (Wire.available() && received < size) {
+      bytes[received++] = static_cast<uint8_t>(Wire.read());
+    }
+    return count == received ? received : 0;
+  }
+
+  void wait(uint32_t ms) override { delay(ms); }
+};
+
+class SerialSink : public command_demo::Sink {
+ public:
+  void line(const char* text) override { Serial.println(text); }
+};
+
+WireBus wireBus;
+SerialSink serialSink;
+command_demo::Gateway commandDemo(wireBus, serialSink);
+char commandLine[command_demo::kMaxLine + 1];
+size_t commandLength = 0;
+bool commandOverflow = false;
+uint32_t lastDemoPoll = 0;
+
+void serviceCommandDemo() {
+  while (Serial.available()) {
+    const char c = static_cast<char>(Serial.read());
+    if (c == '\r') {
+      continue;
+    }
+    if (c != '\n') {
+      if (commandLength < command_demo::kMaxLine) {
+        commandLine[commandLength++] = c;
+      } else {
+        commandOverflow = true;
+      }
+      continue;
+    }
+    commandLine[commandLength] = '\0';
+    if (commandOverflow) {
+      serialSink.line("ERR malformed");
+    } else if (commandLength) {
+      commandDemo.handleLine(commandLine);
+    }
+    commandLength = 0;
+    commandOverflow = false;
+  }
+  const uint32_t now = millis();
+  if (now - lastDemoPoll >= 250) {
+    lastDemoPoll = now;
+    commandDemo.poll();
+  }
+}
+#endif
 }
 
 void setup() {
+#ifdef WATER_RIG_COMMAND_DEMO
+  Serial.begin(115200);
+  Wire.begin();
+  Wire.setClock(100000);
+  Wire.setTimeOut(50);
+  commandDemo.hello();
+  return;
+#endif
 #if defined(WATER_RIG_DIAGNOSTICS) || defined(WATER_RIG_USB_SMOKE) || defined(WATER_RIG_WIFI_CHECK)
   Serial.begin(115200);
 #endif
@@ -203,6 +286,10 @@ void setup() {
 
 void loop() {
   delay(5);
+#ifdef WATER_RIG_COMMAND_DEMO
+  serviceCommandDemo();
+  return;
+#endif
 #ifdef WATER_RIG_USB_SMOKE
   const uint32_t usbTick = millis();
   if (usbTick - lastUsbSample >= 1000) {

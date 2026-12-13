@@ -15,7 +15,9 @@ from threading import Event, Lock, Thread
 import time
 from uuid import uuid4
 
+from gateway_link import GatewayLink
 from mock_controller import CHANNELS, SCENARIOS, MockControllerGateway
+import two_board_sim
 
 STALE_AFTER = 5
 COMMAND_TIMEOUT = 5
@@ -159,6 +161,7 @@ class Dashboard:
                      "commands": dict(self.commands), "serial": list(self.serial)}
             if self.mode == "demo":
                 state["controller"] = self.controller_status
+                state["link"] = getattr(self.gateway, "kind", "mock")
             if self.mqtt_status is not None:
                 state["mqtt"] = self.mqtt_status
             return state
@@ -171,7 +174,7 @@ class Dashboard:
             raise ValueError("Choose a channel and enter a finite number.")
         with self.lock:
             if self.controller_status == "disconnected":
-                raise ValueError("The mock controller is disconnected.")
+                raise ValueError("The demo controller is disconnected.")
             if self._stale():
                 raise ValueError("Wait for fresh telemetry before requesting a target.")
             if self.commands.get(channel, {}).get("status") == "pending":
@@ -220,7 +223,7 @@ class Dashboard:
             return
 
         with self.lock:
-            self.controller_status = "connected"
+            self.controller_status = "connected" if reply.get("connected", True) else "starting"
             self._expire_commands(self.clock())
             for ack in reply["acks"]:
                 command = self.commands.get(ack["channel"])
@@ -299,14 +302,25 @@ def main():
     parser.add_argument("--mode", choices=("demo", "live"), default="demo")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--log", type=Path)
-    parser.add_argument("--demo-scenario", choices=SCENARIOS, help="Demo controller behaviour")
+    parser.add_argument("--demo-link", choices=("mock", "two-board-sim", "serial"), default="mock",
+                        help="Demo command path: one mock process, a simulated gateway and inert "
+                             "controller, or a gateway running the command-demo build over USB")
+    parser.add_argument("--gateway-port", help="USB serial device for --demo-link serial")
+    parser.add_argument("--demo-scenario", choices=sorted({*SCENARIOS, *two_board_sim.SCENARIOS}),
+                        help="Demo controller behaviour")
     parser.add_argument("--mqtt-host", help="TLS broker for live telemetry")
     parser.add_argument("--mqtt-topic", help="Exact topic carrying rig telemetry")
     parser.add_argument("--mqtt-port", type=int, default=8883)
     parser.add_argument("--mqtt-ca", help="Optional CA certificate for the broker")
     args = parser.parse_args()
-    if args.demo_scenario and args.mode != "demo":
-        parser.error("--demo-scenario requires demo mode.")
+    if args.mode != "demo" and (args.demo_scenario or args.demo_link != "mock" or args.gateway_port):
+        parser.error("--demo-link, --demo-scenario and --gateway-port require demo mode.")
+    if (args.demo_link == "serial") != bool(args.gateway_port):
+        parser.error("--demo-link serial and --gateway-port go together.")
+    scenarios = {"mock": SCENARIOS, "two-board-sim": two_board_sim.SCENARIOS, "serial": ()}
+    if args.demo_scenario and args.demo_scenario not in scenarios[args.demo_link]:
+        parser.error(f"--demo-scenario {args.demo_scenario} is not available for "
+                     f"--demo-link {args.demo_link}.")
     if args.mqtt_host or args.mqtt_topic or args.mqtt_ca:
         if args.mode != "live" or not (args.mqtt_host and args.mqtt_topic):
             parser.error("MQTT requires live mode, a broker host and an exact telemetry topic.")
@@ -321,10 +335,21 @@ def main():
             except (OSError, ValueError) as error:
                 print(f"Demo sample failed: {error}", flush=True)
 
+    def open_link():
+        if args.mode != "demo":
+            return nullcontext()
+        if args.demo_link == "two-board-sim":
+            return GatewayLink.simulated(args.demo_scenario or "normal")
+        if args.demo_link == "serial":
+            try:
+                return GatewayLink.serial(args.gateway_port)
+            except OSError as error:
+                parser.error(f"Cannot open {args.gateway_port}: {error.strerror or error}")
+        return MockControllerGateway(args.demo_scenario or "normal")
+
     with (
         ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server,
-        (MockControllerGateway(args.demo_scenario or "normal")
-         if args.mode == "demo" else nullcontext()) as gateway,
+        open_link() as gateway,
     ):
         dashboard = Dashboard(log_path, args.mode, gateway=gateway)
         server.dashboard = dashboard
@@ -347,7 +372,8 @@ def main():
             dashboard.simulate()
             worker = Thread(target=demo_loop, args=(dashboard,), daemon=True)
             worker.start()
-        print(f"Open http://127.0.0.1:{server.server_port}/ ({args.mode} mode)", flush=True)
+        link = f", {args.demo_link} link" if args.mode == "demo" else ""
+        print(f"Open http://127.0.0.1:{server.server_port}/ ({args.mode} mode{link})", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
