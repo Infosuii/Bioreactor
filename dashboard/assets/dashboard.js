@@ -31,6 +31,8 @@ const darkPreference = matchMedia("(prefers-color-scheme: dark)");
 const form = byId("target-form");
 const input = byId("target-value");
 const requestButton = byId("request-target");
+const exportButton = byId("export");
+const ranges = document.querySelector(".chart-range");
 const drafts = new Map();
 const errors = new Map();
 const sending = new Set();
@@ -69,6 +71,27 @@ function showTime(node, stamp) {
   node.textContent = samplesTime.format(new Date(stamp));
 }
 
+// The in-memory window is distinct from the full JSON Lines log on the server.
+exportButton.addEventListener("click", () => {
+  if (!state?.history.length) return;
+  const rows = [["sampled_at_utc", "mode", "link", "source", "temperature_c", "temperature_target_c",
+    "stirring_rpm", "stirring_target_rpm", "ph", "ph_target",
+    "temperature_command_id", "stirring_command_id", "ph_command_id"]];
+  const keys = Object.keys(channels);
+  const linkType = state.link ?? (state.mqtt ? "mqtt" : "local");
+  for (const sample of state.history) {
+    rows.push([sample.sampled_at, state.mode, linkType, sample.source ?? (state.mode === "demo" ? "simulated" : "telemetry"),
+      ...keys.flatMap(key => [sample.readings[key], sample.targets[key]]),
+      ...keys.map(key => sample.target_command_ids?.[key])]);
+  }
+  const csv = rows.map(row => row.join(",")).join("\r\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
+  link.download = `water-rig-${state.mode}-${state.history.at(-1).sampled_at.slice(0, 19).replaceAll(":", "-")}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+
 const updateVessel = createVessel(byId("vessel-art"), reducedMotion);
 const monitorSerial = createSerialMonitor(byId("serial-output"), byId("serial-source"),
                                          byId("serial-empty"), byId("serial-toggle"));
@@ -82,14 +105,14 @@ motionButton.addEventListener("click", () => {
 reducedMotion.addEventListener("change", render);
 const metricCharts = [...document.querySelectorAll(".metric-chart")].map(chart => {
   const key = chart.closest(".metric").dataset.channel;
-  const ranges = chart.querySelector(".chart-range");
   const empty = chart.querySelector(".chart-empty");
   const time = chart.querySelector("time");
   const reading = chart.querySelector(".plot-reading");
   const target = chart.querySelector(".plot-target");
   const announcement = chart.querySelector(".chart-announcement");
-  const update = createTrend(chart.querySelector("canvas"), key, (sample, announce) => {
+  const update = createTrend(chart.querySelector("canvas"), key, (sample, announce, position) => {
     empty.hidden = Boolean(sample);
+    chart.dataset.inspect = position == null ? "" : position > .5 ? "left" : "right";
     showTime(time, sample?.sampled_at);
     reading.textContent = formatted(sample?.readings[key], key);
     target.textContent = formatted(sample?.targets[key], key);
@@ -101,9 +124,9 @@ const metricCharts = [...document.querySelectorAll(".metric-chart")].map(chart =
     empty.textContent = !online && polled ? "Dashboard offline" : "Waiting for the first sample.";
     update(state?.history ?? [], Number(ranges.querySelector("input:checked").value));
   }
-  ranges.addEventListener("change", refresh);
   return refresh;
 });
+ranges.addEventListener("change", () => metricCharts.forEach(refresh => refresh()));
 
 function applyTheme() {
   const dark = manualTheme ? manualTheme === "dark" : darkPreference.matches;
@@ -201,14 +224,19 @@ function render() {
   const confirmed = status === "accepted" && latest?.target_command_ids?.[selected] === command.id;
   const newConfirmation = confirmed && announced.has(selected) && announced.get(selected) !== command.id;
   if (newConfirmation && !stale) showFlash(selected);
-  announced.set(selected, confirmed ? command.id : null);
+  if (state) announced.set(selected, confirmed ? command.id : null);
 
   showConnection(byId("connection"), ...connection());
   byId("mode").textContent = demo ? (state.link && state.link !== "mock" ? "Demo mode · Two-board gateway" : "Demo mode") :
     latest?.source === "synthetic-i2c" ? "Synthetic I²C telemetry · Read-only" :
-    state ? "Live telemetry · Read-only" : "Connecting";
+    state ? "Live telemetry · Read-only" : polled ? "Retrying" : "Connecting";
   byId("mode").dataset.demo = demo;
   renderRigStatus(latest, stale);
+  exportButton.disabled = !latest;
+  exportButton.title = latest ? `Export ${history.length} buffered samples, including all three channels` : "No samples to export";
+  byId("log-summary").hidden = demo || !state;
+  byId("sample-count").textContent = history.length;
+  showTime(byId("first-sample"), history[0]?.sampled_at);
 
   for (const {key, reading, target} of metricNodes) {
     reading.textContent = formatted(latest?.readings[key], key, false);
@@ -224,7 +252,8 @@ function render() {
       latest?.activity && (stale || disconnected) ? "Stale" : "No signal";
   }
   motionButton.disabled = reducedMotion.matches;
-  motionButton.textContent = reducedMotion.matches ? "Reduced motion" : motionPaused ? "Resume motion" : "Pause motion";
+  motionButton.title = reducedMotion.matches ? "Reduced motion" : motionPaused ? "Resume motion" : "Pause motion";
+  motionButton.setAttribute("aria-label", motionButton.title);
   motionButton.setAttribute("aria-pressed", String(motionPaused));
   updateVessel(selected, activity, motionPaused);
   monitorSerial(state);
@@ -233,8 +262,9 @@ function render() {
   form.hidden = !demo;
   byId("command-receipt").hidden = !demo;
   byId("read-only").hidden = demo;
+  byId("target-heading").textContent = !demo && state ? "Read-only telemetry" : "Target control";
   byId("read-only").textContent = polled
-    ? (state ? "This view receives readings and targets from the rig." : "The dashboard will retry automatically.")
+    ? (state ? "Readings and applied targets come from the telemetry feed. Requests are disabled in this view." : "The dashboard will retry automatically.")
     : "Waiting for the dashboard to connect.";
   byId("target-label").textContent = `${channel.label} target`;
   byId("target-unit").textContent = channel.unit;
@@ -273,6 +303,12 @@ function render() {
     feedback = "error";
   }
   showFeedback(byId("command-feedback"), message, feedback, reducedMotion.matches);
+  byId("request-id").textContent = command ? `#${command.sequence} · ${samplesTime.format(new Date(command.requested_at))}` : "";
+  byId("request-id").title = command?.id ?? "";
+  // The current reported target can predate this request. Only a matching ID completes the trace.
+  byId("requested").parentElement.classList.toggle("complete", Boolean(command));
+  byId("acknowledged").parentElement.classList.toggle("complete", status === "accepted");
+  byId("reported").parentElement.classList.toggle("complete", confirmed);
   byId("requested").textContent = formatted(command?.requested, selected);
   byId("acknowledged").textContent = formatted(command?.applied, selected);
   showReportedNumber(byId("reported"), formatted(latest?.targets[selected], selected),
