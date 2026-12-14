@@ -1,10 +1,14 @@
 #include <Arduino.h>
+#include <Preferences.h>
+#include <stdio.h>
+#include <string.h>
 
 #if !defined(ARDUINO_NANO_ESP32) || !ARDUINO_USB_CDC_ON_BOOT
 #error "Select Arduino Nano ESP32 with USB CDC enabled for the RigBench pin map."
 #endif
 
 #include "RigPins.h"
+#include "PhCalibration.h"
 #include "Pumps.h"
 #include "Stirrer.h"
 
@@ -21,6 +25,70 @@ char commandLine[maxCommandLength + 1];
 size_t commandLength = 0;
 bool discardLine = false;
 
+Preferences phStore;
+bool phStoreReady = false;
+bool hasPhFit = false;
+RigPH::Fit phFit = {};
+RigPH::Points savedPh = {}, pendingPh = {};
+uint8_t capturedPh = 0;
+constexpr size_t phWindowSize = 40;
+float phWindow[phWindowSize] = {};
+size_t phWindowNext = 0, phWindowCount = 0;
+
+bool stableProbe() {
+  if (phWindowCount < phWindowSize || !isfinite(probeMillivolts)) return false;
+  float low = phWindow[0], high = low;
+  for (float mv : phWindow) {
+    if (!isfinite(mv)) return false;
+    low = fminf(low, mv);
+    high = fmaxf(high, mv);
+  }
+  return high - low <= 8.0f;
+}
+
+void savePh(const RigPH::Points &p) {
+  RigPH::Fit candidate = {};
+  if (!RigPH::fit(p, candidate)) {
+    Serial.println("ERR pH 4/7/10 voltages must be in order with at least 5 mV between each");
+    return;
+  }
+  if (!phStoreReady || phStore.putBytes("buffers-v1", &p, sizeof(p)) != sizeof(p)) {
+    Serial.println("ERR pH calibration not saved; previous calibration unchanged");
+    return;
+  }
+  phFit = candidate;
+  savedPh = p;
+  hasPhFit = true;
+  capturedPh = 0;
+  Serial.println("OK saved pH 4/7/10 calibration");
+}
+
+void reportPh() {
+  if (hasPhFit)
+    Serial.printf("PH-CAL saved: 4=%.2f mV | 7=%.2f mV | 10=%.2f mV\n",
+                  savedPh.mv4, savedPh.mv7, savedPh.mv10);
+  else Serial.println("PH-CAL: no stored Nano calibration");
+  Serial.printf("PH-CAL pending: 4=%s 7=%s 10=%s\n", capturedPh & 1 ? "yes" : "no",
+                capturedPh & 2 ? "yes" : "no", capturedPh & 4 ? "yes" : "no");
+}
+
+void capturePh(const String &cmd) {
+  if (strcmp(Pumps::activeName(), "off") != 0 || Stirrer::targetRpm != 0) {
+    Serial.println("ERR turn off pump and stirrer outputs before capturing pH references");
+    return;
+  }
+  if (!stableProbe()) {
+    Serial.println("ERR pH signal unstable; let the buffer reading settle");
+    return;
+  }
+  if (cmd == "ph-cal 4") { pendingPh.mv4 = probeMillivolts; capturedPh |= 1; }
+  else if (cmd == "ph-cal 7") { pendingPh.mv7 = probeMillivolts; capturedPh |= 2; }
+  else if (cmd == "ph-cal 10") { pendingPh.mv10 = probeMillivolts; capturedPh |= 4; }
+  else { Serial.println("ERR use PH-CAL 4, PH-CAL 7, or PH-CAL 10"); return; }
+  Serial.printf("OK captured buffer %s at %.2f mV\n", cmd.c_str() + 7, probeMillivolts);
+  if (capturedPh == 7) savePh(pendingPh);
+}
+
 void stopAll(unsigned long now) {
   Stirrer::stopMotor();
   Pumps::stopPumps(now);
@@ -29,11 +97,17 @@ void stopAll(unsigned long now) {
 void printStatus() {
   Serial.printf("RPM=%.1f target=%d | pumps=%s | pH input=%.0f mV\n",
                 Stirrer::measuredRpm, Stirrer::targetRpm, Pumps::activeName(), probeMillivolts);
+  float ph;
+  if (!hasPhFit) Serial.println("pH=unavailable (no stored Nano calibration)");
+  else if (!phFit.read(probeMillivolts, ph)) Serial.println("pH=unavailable (signal out of calibrated span)");
+  else Serial.printf("pH=%.2f (estimate)\n", ph);
 }
 
 void printHelp() {
   Serial.println("RPM 600 | STOP-MOTOR | HALL | ACID | ALKALI | STOP-PUMPS | STOP");
   Serial.println("STATUS | STREAM-ON | STREAM-OFF | HELP");
+  Serial.println("PH-CAL | PH-CAL 4 | PH-CAL 7 | PH-CAL 10 | PH-CAL RESET");
+  Serial.println("PH-SET <mV at 4> <mV at 7> <mV at 10>");
 }
 
 void handleCommand(const char *line) {
@@ -69,6 +143,19 @@ void handleCommand(const char *line) {
     if (Pumps::startPump(pump, millis())) Serial.printf("OK %s pump started\n", Pumps::activeName());
     else if (!Pumps::acidReady || !Pumps::alkaliReady) Serial.println("ERR pump PWM unavailable");
     else Serial.println("ERR pump busy; command discarded");
+  } else if (cmd == "ph-cal") {
+    reportPh();
+  } else if (cmd == "ph-cal reset") {
+    capturedPh = 0;
+    Serial.println("OK pending pH captures cleared; saved calibration unchanged");
+  } else if (cmd.startsWith("ph-cal ")) {
+    capturePh(cmd);
+  } else if (cmd.startsWith("ph-set ")) {
+    RigPH::Points p = {};
+    char extra;
+    if (sscanf(cmd.c_str() + 7, "%f %f %f %c", &p.mv4, &p.mv7, &p.mv10, &extra) == 3)
+      savePh(p);
+    else Serial.println("ERR PH-SET expects exactly three Nano mV values in buffer order 4 7 10");
   } else if (cmd == "status") {
     printStatus();
   } else if (cmd == "stream-on" || cmd == "stream-off") {
@@ -106,6 +193,10 @@ void setup() {
   analogSetPinAttenuation(RigPins::phProbe, ADC_11db);
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
+  phStoreReady = phStore.begin("rig-ph-a0", false);
+  if (phStoreReady && phStore.getBytesLength("buffers-v1") == sizeof(savedPh) &&
+      phStore.getBytes("buffers-v1", &savedPh, sizeof(savedPh)) == sizeof(savedPh))
+    hasPhFit = RigPH::fit(savedPh, phFit);
 }
 
 void loop() {
@@ -130,6 +221,9 @@ void loop() {
     lastPhSample = controlNow;
     const float millivolts = analogReadMilliVolts(RigPins::phProbe);
     probeMillivolts = isfinite(probeMillivolts) ? (probeMillivolts * 7 + millivolts) / 8 : millivolts;
+    phWindow[phWindowNext] = probeMillivolts;
+    phWindowNext = (phWindowNext + 1) % phWindowSize;
+    if (phWindowCount < phWindowSize) ++phWindowCount;
   }
   if (streaming && controlNow - lastStatus >= statusPeriodMs) {
     lastStatus = controlNow;
