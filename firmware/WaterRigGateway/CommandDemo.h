@@ -124,7 +124,13 @@ class Gateway {
         uint8_t bytes[water_rig::kAckSize];
         water_rig::Ack ack;
         if (readRegister(water_rig::kRegisterAck, bytes, sizeof(bytes)) &&
-            water_rig::decodeAck(bytes, sizeof(bytes), ack) && ack.sequence == sequence) {
+            water_rig::decodeAck(bytes, sizeof(bytes), ack) && ack.sequence == sequence &&
+            ack.channel == channel && ack.status != water_rig::AckStatus::kNone) {
+          // A matching sequence alone cannot confirm which target was applied.
+          if (ack.status == water_rig::AckStatus::kAccepted &&
+              (ack.applied != uint16_t(rounded) || ack.reason != water_rig::Reason::kNone)) {
+            continue;
+          }
           if (ack.status == water_rig::AckStatus::kAccepted) {
             char result[32];
             char value[12];

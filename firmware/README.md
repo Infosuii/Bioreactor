@@ -98,7 +98,7 @@ c++ -std=c++11 -Wall -Wextra -Werror -I firmware/libraries/WaterRigSnapshot/src 
 /tmp/water-rig-command-test
 ```
 
-These are the board builds. Neither has been compiled with the Espressif core or flashed from this checkout.
+The Nano controller and both Nano and classic ESP32 gateway targets compiled with Espressif core 4.0.0 and PubSubClient 2.8.0 on 14 December 2026, in default and synthetic command modes. Flashing, I²C timing and network operation remain unverified.
 
 ```sh
 arduino-cli compile --fqbn esp32:esp32:nano_nora --libraries firmware/libraries \

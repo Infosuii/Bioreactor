@@ -19,7 +19,7 @@
 #include "WaterRigGateway/CommandDemo.h"
 
 namespace {
-enum class Scenario { kNormal, kReadOnly, kAbsent, kNoAck };
+enum class Scenario { kNormal, kReadOnly, kAbsent, kNoAck, kWrongChannel, kWrongValue };
 
 // The default controller build: v1 snapshot only, I2C writes ignored.
 class ReadOnlyController {
@@ -49,13 +49,23 @@ class FakeBus : public command_demo::Bus {
     uint8_t frame[water_rig::kMaxRegisterSize];
     const size_t available =
         scenario_ == Scenario::kReadOnly ? readOnly.respond(frame) : registers.respond(frame);
+    if (available == water_rig::kAckSize && (scenario_ == Scenario::kWrongChannel ||
+                                             scenario_ == Scenario::kWrongValue)) {
+      water_rig::Ack ack{};
+      assert(water_rig::decodeAck(frame, available, ack));
+      if (ack.sequence != 0) {
+        if (scenario_ == Scenario::kWrongChannel) ++ack.channel;
+        else ++ack.applied;
+        water_rig::encodeAck(ack, frame);
+      }
+    }
     // A target that sends fewer bytes than requested leaves the bus idle-high.
     for (size_t i = 0; i < size; ++i) bytes[i] = i < available ? frame[i] : 0xFF;
     return size;
   }
 
   void wait(uint32_t) override {
-    if (scenario_ == Scenario::kNormal) registers.service();
+    if (scenario_ != Scenario::kNoAck) registers.service();
   }
 
   void tick() {
@@ -179,6 +189,14 @@ void checkGateway() {
   command_demo::Gateway restarted(bus, restartedOut);
   restarted.handleLine("CMD 4123456789abcdef0123456789abcdef ph 6.5");
   assert(restartedOut.lines.back() == "ACK 4123456789abcdef0123456789abcdef 3 ph accepted 6.50");
+
+  for (auto scenario : {Scenario::kWrongChannel, Scenario::kWrongValue}) {
+    FakeBus mismatch(scenario);
+    Lines responses;
+    command_demo::Gateway checked(mismatch, responses);
+    checked.handleLine((std::string("CMD ") + id + " temperature 30").c_str());
+    assert(responses.lines.back() == std::string("ACK ") + id + " 1 temperature unconfirmed no_ack");
+  }
 
   FakeBus readOnly(Scenario::kReadOnly);
   Lines readOnlyOut;
