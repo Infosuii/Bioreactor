@@ -71,7 +71,7 @@ Checked on 13 December 2026 against the working tree. Hardware results come from
 
 | Not yet tested | Notes |
 | --- | --- |
-| Board builds of `WaterRigController` and `WaterRigGateway` | No compile or flash with the Espressif core is recorded for this revision, including the command-demo builds. |
+| Hardware upload and startup | The [physical bench sketches](bench/README.md#physical-demo-on-14-december) and [synthetic firmware](firmware/README.md) compiled on 14 December. No board was connected during review. |
 | Two boards over I²C, and the USB command demo on hardware | The ESP32-S3 register-select behaviour is assumed by the simulation. [Bench check](firmware/README.md#next-bench-check) |
 | Gateway Wi-Fi, eduroam and MQTT broker path | Needs an approved network, broker, CA and topic. |
 | FlowFuse view | No recorded run. |
