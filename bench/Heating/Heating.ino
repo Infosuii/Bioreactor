@@ -13,6 +13,7 @@
     temperature-check         -> prints the temperature in C
     start-heating             -> enable the thermostat after a valid sensor check
     stop-heating              -> switch the heater off and disable the thermostat
+    STOP also disables heating. A detected USB monitor disconnect disables heating.
     Heating is off at startup. Reset a fault before sending start-heating again.
   Extra commands:
     status | raw | target-reached | reset-fault | stream-on | stream-off | help
@@ -27,6 +28,11 @@
 #include <Arduino.h>
 #include <math.h>
 #include <Preferences.h>
+
+#if !defined(ARDUINO_NANO_ESP32) || !ARDUINO_USB_CDC_ON_BOOT || ARDUINO_USB_MODE
+#error "Select Arduino Nano ESP32 with the default Normal (TinyUSB) USB mode."
+#endif
+
 
 // ============================ PINS ==================================================
 const int THERMISTOR_PIN = A0;
@@ -234,9 +240,14 @@ void runControl() {
   else if (temperatureC >= setpointC + HYSTERESIS_C) setHeater(false, temperatureC);
 
   // Heater on for a long time but temperature not rising -> thermistor not in the liquid / heater dead
-  if (heaterOn && (millis() - heaterOnSince > NO_RISE_TIMEOUT_MS) &&
-      (temperatureC - tempAtHeaterOn < NO_RISE_DELTA_C)) {
-    latchFault(FAULT_NO_RISE);
+  if (heaterOn && millis() - heaterOnSince >= NO_RISE_TIMEOUT_MS) {
+    if (temperatureC - tempAtHeaterOn < NO_RISE_DELTA_C) {
+      latchFault(FAULT_NO_RISE);
+    } else {
+      // An initial rise must not mask a later stall during the same on cycle.
+      heaterOnSince = millis();
+      tempAtHeaterOn = temperatureC;
+    }
   }
 }
 
@@ -299,7 +310,7 @@ void handleCommand(String cmd) {
   if (cmd.length() == 0) return;
 
   // A stop command must take precedence over a pending setpoint entry.
-  if (cmd == "stop-heating") {
+  if (cmd == "stop-heating" || cmd == "stop") {
     awaitingSetpoint = false;
     stopHeating();
     Serial.println("OK heating-disabled");
@@ -372,8 +383,7 @@ void readSerial() {
   // Leave time for the control loop even if input arrives continuously.
   for (size_t read = 0; read < MAX_SERIAL_LINE && Serial.available(); ++read) {
     const char ch = static_cast<char>(Serial.read());
-    if (ch == '\r') continue;
-    if (ch == '\n') {
+    if (ch == '\r' || ch == '\n') {
       if (discardingLine) {
         awaitingSetpoint = false;
         Serial.println("ERR invalid-command-line");
@@ -413,7 +423,15 @@ void setup() {
 }
 
 void loop() {
-  readSerial();
+  if (!Serial) {
+    stopHeating();
+    awaitingSetpoint = false;
+    rxLine = "";
+    discardingLine = false;
+    for (size_t i = 0; i < MAX_SERIAL_LINE && Serial.available(); ++i) Serial.read();
+  } else {
+    readSerial();
+  }
 
   unsigned long now = millis();
   if (now - lastControl >= CONTROL_PERIOD_MS) { lastControl = now; runControl(); }

@@ -3,6 +3,10 @@
 
 // Group 17 pump bench test. D5 and D6 go to active-HIGH PWM drivers.
 #if defined(ARDUINO_ARCH_ESP32)
+
+#if !defined(ARDUINO_NANO_ESP32) || !ARDUINO_USB_CDC_ON_BOOT || ARDUINO_USB_MODE
+#error "Select Arduino Nano ESP32 with the default Normal (TinyUSB) USB mode."
+#endif
 constexpr uint8_t acidPin = D5;
 constexpr uint8_t alkaliPin = D6;
 #else
@@ -75,6 +79,16 @@ void readCommand(uint32_t now) {
   static char line[sizeof("ALKALI")];
   static size_t length = 0;
   static bool invalid = false;
+
+#if defined(ARDUINO_ARCH_ESP32)
+  if (!Serial) {
+    if (activePump != Pump::Off) stopPumps(now);
+    length = 0;
+    invalid = false;
+    for (int i = 0; i < 32 && Serial.available(); ++i) Serial.read();
+    return;
+  }
+#endif
 
   if (Serial.available() == 0) return;
   const char ch = Serial.read();

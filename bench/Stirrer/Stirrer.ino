@@ -1,9 +1,14 @@
-// ENGF0001 stirrer starter for the Arduino Nano ESP32 (ESP32 core 3.x).
+// ENGF0001 stirrer starter for the Arduino Nano ESP32 (ESP32 core 4.0.0).
 // D2 reads the 70-pulse/rev Hall sensor. Check for a 3.3 V-compatible signal.
 // D10 drives the lab MOSFET circuit. Check its flyback diode and gate pull-down.
 // Serial Monitor: 115200 baud, Newline. Send RPM 600 to start or STOP to stop.
 
 #include <Arduino.h>
+
+#if !defined(ARDUINO_NANO_ESP32) || !ARDUINO_USB_CDC_ON_BOOT || ARDUINO_USB_MODE
+#error "Select Arduino Nano ESP32 with the default Normal (TinyUSB) USB mode."
+#endif
+
 
 constexpr int hallPin = D2;
 constexpr int motorPin = D10;
@@ -48,12 +53,18 @@ void stopMotor() {
 void readSerialCommand() {
   static char line[16];
   static size_t used = 0;
+  if (!Serial) {
+    if (targetRpm) stopMotor();
+    used = 0;
+    for (int i = 0; i < 32 && Serial.available(); ++i) Serial.read();
+    return;
+  }
   // Read a bounded number of characters per pass so control keeps running.
   for (int i = 0; i < 32 && Serial.available(); ++i) {
     const char ch = Serial.read();
-    if (ch == '\r') continue;
-    if (ch != '\n') {
-      if (used < sizeof(line)) line[used++] = ch;
+    if (ch != '\r' && ch != '\n') {
+      if (ch < ' ' || ch > '~') used = sizeof(line);
+      else if (used < sizeof(line)) line[used++] = ch;
       continue;
     }
     if (used > 0 && used < sizeof(line)) {
@@ -80,6 +91,7 @@ void readSerialCommand() {
 
 void setup() {
   Serial.begin(115200);
+  Serial.setTxTimeoutMs(0);
   pinMode(motorPin, OUTPUT);
   digitalWrite(motorPin, LOW);
   pwmReady = ledcAttach(motorPin, 7800, 10);

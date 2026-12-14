@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#if !defined(ARDUINO_NANO_ESP32) || !ARDUINO_USB_CDC_ON_BOOT
-#error "Select Arduino Nano ESP32 with USB CDC enabled for the RigBench pin map."
+#if !defined(ARDUINO_NANO_ESP32) || !ARDUINO_USB_CDC_ON_BOOT || ARDUINO_USB_MODE
+#error "Select Arduino Nano ESP32 with the default Normal (TinyUSB) USB mode."
 #endif
 
 #include "RigPins.h"
@@ -47,6 +47,10 @@ bool stableProbe() {
 }
 
 void savePh(const RigPH::Points &p) {
+  if (Pumps::activePump != Pumps::Pump::Off || Stirrer::targetRpm != 0) {
+    Serial.println("ERR stop pumps and stirrer before saving pH calibration");
+    return;
+  }
   RigPH::Fit candidate = {};
   if (!RigPH::fit(p, candidate)) {
     Serial.println("ERR pH 4/7/10 voltages must be in order with at least 5 mV between each");
@@ -203,14 +207,18 @@ void loop() {
   const unsigned long now = millis();
   const bool connected = Serial;
   if (connected) {
-    if (!wasConnected) Serial.println("Rig bench ready. Send HELP or STATUS.");
+    if (!wasConnected) {
+      Serial.println("Rig bench ready. Send HELP or STATUS.");
+      if (!Stirrer::pwmReady) Serial.println("ERR stirrer PWM unavailable");
+      if (!Pumps::acidReady || !Pumps::alkaliReady) Serial.println("ERR pump PWM unavailable");
+    }
     readSerial();
   } else {
     if (wasConnected) stopAll(now);
     commandLength = 0;
     discardLine = false;
     streaming = false;
-    if (Serial.available() > 0) Serial.read();
+    for (size_t i = 0; i <= maxCommandLength && Serial.available(); ++i) Serial.read();
   }
   wasConnected = connected;
 

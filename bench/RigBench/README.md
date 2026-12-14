@@ -13,7 +13,7 @@
 | D10 | Stirrer driver PWM |
 | GND | Common signal return for the Nano and non-isolated drivers |
 
-The pump and stirrer outputs go to active-high drivers. The motor and pumps use their rated external supplies. Keep those supplies off while connecting USB or uploading. The Nano expects 3.3 V-compatible signals on A0 and D2. [Nano ESP32 pinout](https://docs.arduino.cc/resources/pinouts/ABX00083-full-pinout.pdf) · [Group 17 pump circuit](https://github.com/Infosuii/Bioreactor/blob/851d3ad/docs/ph-probe-circuit.svg)
+The pump and stirrer outputs go to active-high drivers. Follow the [Task 5.5 guide](https://moodle.ucl.ac.uk/mod/folder/view.php?id=9105547) for the kit Hall motor assembly. It specifies Arduino 5 V only and prohibits an external motor supply. Confirm the fitted board and supply arrangement with the demonstrator. The pumps use their separate rated supply. Keep those supplies off while connecting USB or uploading. The Nano expects 3.3 V-compatible signals on A0 and D2. [Nano ESP32 pinout](https://docs.arduino.cc/resources/pinouts/ABX00083-full-pinout.pdf) · [Group 17 pump circuit](https://github.com/Infosuii/Bioreactor/blob/851d3ad/docs/ph-probe-circuit.svg)
 
 ## Run the water test
 
