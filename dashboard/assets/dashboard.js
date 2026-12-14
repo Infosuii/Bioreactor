@@ -96,7 +96,23 @@ const updateVessel = createVessel(byId("vessel-art"), reducedMotion);
 const monitorSerial = createSerialMonitor(byId("serial-output"), byId("serial-source"),
                                          byId("serial-empty"), byId("serial-toggle"));
 const motionButton = byId("vessel-motion");
+const effectControls = byId("model-effects");
+const effects = {};
 let motionPaused = false;
+
+for (const control of effectControls.elements) {
+  try {
+    control.checked = localStorage.getItem(`bioreactor-effect-${control.name}`) !== "off";
+  } catch { /* Use the default when storage is unavailable. */ }
+  effects[control.name] = control.checked;
+}
+effectControls.addEventListener("change", ({target}) => {
+  effects[target.name] = target.checked;
+  try {
+    localStorage.setItem(`bioreactor-effect-${target.name}`, target.checked ? "on" : "off");
+  } catch { /* The preference still applies to this tab. */ }
+  render();
+});
 
 motionButton.addEventListener("click", () => {
   motionPaused = !motionPaused;
@@ -134,7 +150,7 @@ function applyTheme() {
   const toggle = byId("theme-toggle");
   toggle.setAttribute("aria-pressed", String(dark));
   toggle.title = dark ? "Switch to light theme" : "Switch to dark theme";
-  metricCharts.forEach(refresh => refresh());
+  if (state) metricCharts.forEach(refresh => refresh());
 }
 
 byId("theme-toggle").addEventListener("click", () => {
@@ -226,7 +242,8 @@ function render() {
   if (newConfirmation && !stale) showFlash(selected);
   if (state) announced.set(selected, confirmed ? command.id : null);
 
-  showConnection(byId("connection"), ...connection());
+  const link = connection();
+  showConnection(byId("connection"), ...link);
   byId("mode").textContent = demo ? (state.link && state.link !== "mock" ? "Demo mode · Two-board gateway" : "Demo mode") :
     latest?.source === "synthetic-i2c" ? "Synthetic I²C telemetry · Read-only" :
     state ? "Live telemetry · Read-only" : polled ? "Retrying" : "Connecting";
@@ -243,19 +260,19 @@ function render() {
     target.textContent = formatted(latest?.targets[key], key);
   }
 
-  const activity = !stale && !disconnected ? latest?.activity : undefined;
+  const freshSample = link[0] === "online" ? latest : undefined;
   for (const key of ["heater", "stirrer", "ph_control"]) {
     const output = byId(`${key}-state`);
-    const active = activity?.[key];
+    const active = freshSample?.activity?.[key];
     output.dataset.active = String(active === true);
     output.textContent = active === true ? "On" : active === false ? "Off" :
-      latest?.activity && (stale || disconnected) ? "Stale" : "No signal";
+      latest?.activity && !freshSample ? "Stale" : "No signal";
   }
   motionButton.disabled = reducedMotion.matches;
   motionButton.title = reducedMotion.matches ? "Reduced motion" : motionPaused ? "Resume motion" : "Pause motion";
   motionButton.setAttribute("aria-label", motionButton.title);
   motionButton.setAttribute("aria-pressed", String(motionPaused));
-  updateVessel(selected, activity, motionPaused);
+  updateVessel(selected, freshSample, effects, motionPaused);
   monitorSerial(state);
   metricCharts.forEach(refresh => refresh());
 

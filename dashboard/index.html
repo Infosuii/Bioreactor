@@ -56,7 +56,7 @@
       <div class="panel-head">
         <div>
           <h2 id="vessel-title">Water rig</h2>
-          <p class="panel-caption">Vessel schematic</p>
+          <p class="panel-caption">Schematic · spin at 1/15 speed</p>
         </div>
         <button class="vessel-motion" id="vessel-motion" type="button" aria-label="Pause motion" title="Pause motion">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -71,10 +71,26 @@
           <dl class="vessel-outputs" aria-label="Controller output states">
             <div class="temperature"><dt>Heater</dt><dd id="heater-state">No signal</dd></div>
             <div class="stirring"><dt>Stirrer</dt><dd id="stirrer-state">No signal</dd></div>
-            <div class="ph"><dt>pH control</dt><dd id="ph_control-state">No signal</dd></div>
+            <div class="ph"><dt>pH<span> control</span></dt><dd id="ph_control-state">No signal</dd></div>
           </dl>
         </div>
       </div>
+      <fieldset class="model-effects" id="model-effects" aria-describedby="effects-note">
+        <legend>Model effects</legend>
+        <span class="sr-only" id="effects-note">These switches change the illustration only. They do not send commands to the rig.</span>
+        <label title="Animate the rotor and water from measured RPM">
+          <input type="checkbox" role="switch" name="stirring" checked>
+          Stirrer
+        </label>
+        <label title="Show the temperature glow and heater activity">
+          <input type="checkbox" role="switch" name="temperature" checked>
+          Heat
+        </label>
+        <label title="Show the pH probe colour and activity rings">
+          <input type="checkbox" role="switch" name="ph" checked>
+          pH
+        </label>
+      </fieldset>
     </figure>
 
     <section class="panel trends" aria-labelledby="measurements">

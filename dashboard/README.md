@@ -16,7 +16,9 @@ Select 30s, 2m or 5m to compare all three plots over the same period. The solid 
 
 **Export CSV** downloads the buffered history (up to 300 samples), regardless of the time window on screen. Each row includes the UTC time, mode, source, readings, applied targets and any matching command IDs. Keep the server's JSON Lines log for the complete run, including rejected requests and serial messages.
 
-The vessel shows which outputs the mock controller reports as on. Request a higher temperature to see the heater animate while the reading rises. The stirrer animates while it is on. The display holds still under reduced motion or when you pause it.
+**Model effects** switches change the illustration only. The browser remembers each switch. The On/Off labels beside the vessel still show what the controller reports.
+
+The rotor and water follow measured RPM, not the target. The drawing slows the rotor to 1/15 speed and caps it at two turns per second to keep the blades visible. The glow at the base follows measured temperature, and the probe colour follows measured pH. Lit heater bands and pulsing probe rings indicate reported activity. Pause motion and the system's reduced-motion setting stop the moving effects.
 
 The serial monitor at the bottom shows the mock controller's startup, sample and acknowledgement lines. Pause output to read a line while new messages arrive. The server keeps the latest 180 lines on screen and appends the full stream to the run log.
 
