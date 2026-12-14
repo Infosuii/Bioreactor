@@ -32,12 +32,14 @@ ASSETS = {
     "fonts/geist-mono.woff2",
     "registry/feedback/connection-status.js",
     "vessel.js",
+    "vessel.webp",
     "serial-monitor.js",
     "registry/motion/number-flow.js",
     "registry/motion/presence-transition.js",
     "themes/water-rig.css",
 }
 ASSET_TYPES = {
+    ".webp": "image/webp",
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".woff2": "font/woff2",

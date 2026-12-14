@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bioreactor dashboard</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23145ce0' d='M16 1 30 9v14l-14 8L2 23V9z'/%3E%3Cpath fill='none' stroke='white' stroke-width='3' d='m6 11 10 6 10-6M6 18l10 6 10-6'/%3E%3C/svg%3E">
+  <link rel="preload" href="/assets/vessel.webp" as="image">
   <link rel="preload" href="/assets/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/assets/fonts/geist-mono.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/themes/water-rig.css">
@@ -17,17 +18,26 @@
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-mark">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>
+          <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+            <path d="M20 1 37 10 20 19 3 10Z"/>
+            <path d="M3 13.5 20 22.5 37 13.5V21L20 30 3 21Z" opacity=".78"/>
+            <path d="M3 24.5 20 33.5 37 24.5V30L20 39 3 30Z" opacity=".53"/>
+            <path d="m10 10 10-5.3L30 10l-10 5.3Z" fill="var(--card)"/>
           </svg>
         </span>
-        <div>
-          <p class="brand-title">Bioreactor</p>
-          <p class="brand-detail">UCL Group 17</p>
-        </div>
+        <h1>Bioreactor</h1>
+        <p class="brand-detail">UCL Group 17</p>
       </div>
       <div class="head-status">
         <p class="connection" id="connection" data-state="connecting" role="status"><span>Connecting</span></p>
+        <p id="mode" class="mode">Connecting</p>
+      </div>
+      <div class="tools">
+        <button id="export" class="secondary" type="button" disabled aria-label="Export CSV" aria-describedby="export-info">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+          <span>Export CSV</span>
+        </button>
+        <span id="export-info" class="sr-only">Export the latest 300 samples, including times, readings and reported targets.</span>
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false" title="Switch to dark theme">
           <svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="12" cy="12" r="4"/>
@@ -42,187 +52,191 @@
   </header>
 
   <main>
-    <div class="page-heading">
-      <h1>Water rig</h1>
-      <div class="page-meta">
-        <p id="mode" class="mode">Connecting</p>
-      </div>
-    </div>
-
-    <p id="chart-keyboard" class="sr-only">Use the arrow keys, Home or End to inspect samples. Press Escape to return to the latest reading.</p>
-    <fieldset id="channels" class="metrics">
-      <legend class="sr-only">Select a channel for target control</legend>
-      <div class="metric" data-channel="temperature">
-        <label class="metric-select">
-          <input class="sr-only" type="radio" name="channel" value="temperature" aria-label="Temperature" checked>
-          <span class="metric-content">
-            <span class="metric-name">Temperature</span>
-            <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">°C</span></span>
-            <span class="metric-baseline">Applied target <span class="metric-target">—</span></span>
-          </span>
-        </label>
-        <figure class="metric-chart" aria-label="Temperature trend">
-          <div class="chart-topline">
-            <p class="chart-legend"><span>Reading</span><span>Target</span></p>
-            <fieldset class="chart-range">
-              <legend class="sr-only">Temperature timeline</legend>
-              <label class="range-option"><input class="sr-only" type="radio" name="temperature-range" value="30000" aria-label="30 seconds"><span>30s</span></label>
-              <label class="range-option"><input class="sr-only" type="radio" name="temperature-range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
-              <label class="range-option"><input class="sr-only" type="radio" name="temperature-range" value="300000" aria-label="5 minutes"><span>5m</span></label>
-            </fieldset>
-          </div>
-          <div class="chart-frame">
-            <canvas tabindex="0" role="img" aria-label="Temperature history" aria-describedby="chart-keyboard temperature-readout"></canvas>
-            <p class="chart-empty">Waiting for the first sample.</p>
-          </div>
-          <figcaption id="temperature-readout" class="chart-readout">
-            <time>—</time>
-            <div class="chart-values">
-              <span>Reading <b class="plot-reading">—</b></span>
-              <span>Target <b class="plot-target">—</b></span>
-            </div>
-          </figcaption>
-          <span class="sr-only chart-announcement" role="status"></span>
-        </figure>
-      </div>
-      <div class="metric" data-channel="stirring">
-        <label class="metric-select">
-          <input class="sr-only" type="radio" name="channel" value="stirring" aria-label="Stirring speed">
-          <span class="metric-content">
-            <span class="metric-name">Stirring speed</span>
-            <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">RPM</span></span>
-            <span class="metric-baseline">Applied target <span class="metric-target">—</span></span>
-          </span>
-        </label>
-        <figure class="metric-chart" aria-label="Stirring trend">
-          <div class="chart-topline">
-            <p class="chart-legend"><span>Reading</span><span>Target</span></p>
-            <fieldset class="chart-range">
-              <legend class="sr-only">Stirring timeline</legend>
-              <label class="range-option"><input class="sr-only" type="radio" name="stirring-range" value="30000" aria-label="30 seconds"><span>30s</span></label>
-              <label class="range-option"><input class="sr-only" type="radio" name="stirring-range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
-              <label class="range-option"><input class="sr-only" type="radio" name="stirring-range" value="300000" aria-label="5 minutes"><span>5m</span></label>
-            </fieldset>
-          </div>
-          <div class="chart-frame">
-            <canvas tabindex="0" role="img" aria-label="Stirring history" aria-describedby="chart-keyboard stirring-readout"></canvas>
-            <p class="chart-empty">Waiting for the first sample.</p>
-          </div>
-          <figcaption id="stirring-readout" class="chart-readout">
-            <time>—</time>
-            <div class="chart-values">
-              <span>Reading <b class="plot-reading">—</b></span>
-              <span>Target <b class="plot-target">—</b></span>
-            </div>
-          </figcaption>
-          <span class="sr-only chart-announcement" role="status"></span>
-        </figure>
-      </div>
-      <div class="metric" data-channel="ph">
-        <label class="metric-select">
-          <input class="sr-only" type="radio" name="channel" value="ph" aria-label="pH">
-          <span class="metric-content">
-            <span class="metric-name">pH</span>
-            <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit"></span></span>
-            <span class="metric-baseline">Applied target <span class="metric-target">—</span></span>
-          </span>
-        </label>
-        <figure class="metric-chart" aria-label="pH trend">
-          <div class="chart-topline">
-            <p class="chart-legend"><span>Reading</span><span>Target</span></p>
-            <fieldset class="chart-range">
-              <legend class="sr-only">pH timeline</legend>
-              <label class="range-option"><input class="sr-only" type="radio" name="ph-range" value="30000" aria-label="30 seconds"><span>30s</span></label>
-              <label class="range-option"><input class="sr-only" type="radio" name="ph-range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
-              <label class="range-option"><input class="sr-only" type="radio" name="ph-range" value="300000" aria-label="5 minutes"><span>5m</span></label>
-            </fieldset>
-          </div>
-          <div class="chart-frame">
-            <canvas tabindex="0" role="img" aria-label="pH history" aria-describedby="chart-keyboard ph-readout"></canvas>
-            <p class="chart-empty">Waiting for the first sample.</p>
-          </div>
-          <figcaption id="ph-readout" class="chart-readout">
-            <time>—</time>
-            <div class="chart-values">
-              <span>Reading <b class="plot-reading">—</b></span>
-              <span>Target <b class="plot-target">—</b></span>
-            </div>
-          </figcaption>
-          <span class="sr-only chart-announcement" role="status"></span>
-        </figure>
-      </div>
-    </fieldset>
-
-    <div class="workspace">
-      <figure class="panel vessel" aria-labelledby="vessel-title">
-        <div class="panel-head">
-          <div>
-            <h2 id="vessel-title">Vessel schematic</h2>
-            <p class="panel-caption">Controller outputs</p>
-          </div>
-          <button class="vessel-motion" id="vessel-motion" type="button">Pause motion</button>
+    <figure class="panel vessel" aria-labelledby="vessel-title">
+      <div class="panel-head">
+        <div>
+          <h2 id="vessel-title">Water rig</h2>
+          <p class="panel-caption">Vessel schematic</p>
         </div>
-        <div class="vessel-frame" aria-hidden="true"><canvas id="vessel-art" width="340" height="246"></canvas></div>
-        <figcaption>
+        <button class="vessel-motion" id="vessel-motion" type="button" aria-label="Pause motion" title="Pause motion">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path class="pause" d="M8 5v14M16 5v14"/>
+            <path class="play" d="m7 4 12 8-12 8Z"/>
+          </svg>
+        </button>
+      </div>
+      <div class="vessel-stage">
+        <div class="vessel-frame">
+          <canvas id="vessel-art" width="460" height="420" aria-hidden="true"></canvas>
           <dl class="vessel-outputs" aria-label="Controller output states">
-            <div><dt>Heater</dt><dd id="heater-state">No signal</dd></div>
-            <div><dt>Stirrer</dt><dd id="stirrer-state">No signal</dd></div>
-            <div><dt>pH control</dt><dd id="ph_control-state">No signal</dd></div>
+            <div class="temperature"><dt>Heater</dt><dd id="heater-state">No signal</dd></div>
+            <div class="stirring"><dt>Stirrer</dt><dd id="stirrer-state">No signal</dd></div>
+            <div class="ph"><dt>pH control</dt><dd id="ph_control-state">No signal</dd></div>
           </dl>
-        </figcaption>
-      </figure>
-
-      <section class="panel rig-status" aria-labelledby="rig-status-title">
-        <div class="panel-head">
-          <h2 id="rig-status-title">Controller status</h2>
         </div>
-        <dl class="status-list">
-          <div><dt>Data source</dt><dd id="data-source">—</dd></div>
-          <div><dt>Connection</dt><dd id="source-connection">Connecting</dd></div>
-          <div><dt>Freshness</dt><dd id="sample-freshness" data-state="waiting">Waiting for telemetry</dd></div>
-          <div><dt>Last sample</dt><dd><time id="sample-time">—</time></dd></div>
-          <div id="latest-request" hidden>
-            <dt>Latest request</dt><dd id="latest-outcome">—</dd>
-          </div>
-        </dl>
-      </section>
+      </div>
+    </figure>
 
-      <section class="panel command" aria-labelledby="target-heading">
-        <div class="panel-head">
-          <h2 id="target-heading">Target control</h2>
-        </div>
-        <div class="command-body">
-          <p id="read-only" class="read-only">Waiting for the dashboard to connect.</p>
-          <form id="target-form" hidden>
-            <label id="target-label" for="target-value">Temperature target</label>
-            <div class="target-field">
-              <input id="target-value" type="number" step="any" required aria-describedby="target-range command-feedback">
-              <span id="target-unit" class="target-unit" aria-hidden="true">°C</span>
+    <section class="panel trends" aria-labelledby="measurements">
+      <div class="panel-head">
+        <h2 id="measurements">Measurements</h2>
+        <p class="chart-legend"><span>Reading</span><span>Applied target</span></p>
+        <fieldset class="chart-range">
+          <legend class="sr-only">Time window for all measurements</legend>
+          <label class="range-option"><input class="sr-only" type="radio" name="range" value="30000" aria-label="30 seconds"><span>30s</span></label>
+          <label class="range-option"><input class="sr-only" type="radio" name="range" value="120000" aria-label="2 minutes" checked><span>2m</span></label>
+          <label class="range-option"><input class="sr-only" type="radio" name="range" value="300000" aria-label="5 minutes"><span>5m</span></label>
+        </fieldset>
+      </div>
+      <p id="chart-keyboard" class="sr-only">Use the arrow keys, Home or End to inspect samples. Press Escape to return to the latest reading.</p>
+      <fieldset id="channels" class="metrics">
+        <legend class="sr-only">Select a measurement to highlight it in the schematic and view its target</legend>
+        <div class="metric" data-channel="temperature">
+          <label class="metric-select">
+            <input class="sr-only" type="radio" name="channel" value="temperature" aria-label="Temperature" checked>
+            <span class="metric-content">
+              <span class="metric-name">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 13.3V5a3 3 0 0 0-6 0v8.3a5 5 0 1 0 6 0ZM11 10v7m6-11h2m-2 4h1"/><circle cx="11" cy="17" r="1"/></svg>
+                Temperature
+              </span>
+              <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">°C</span></span>
+              <span class="metric-baseline">Target <span class="metric-target">—</span></span>
+            </span>
+          </label>
+          <figure class="metric-chart" aria-label="Temperature trend">
+            <div class="chart-frame">
+              <canvas tabindex="0" role="img" aria-label="Temperature history" aria-describedby="chart-keyboard temperature-readout"></canvas>
+              <p class="chart-empty">Waiting for the first sample.</p>
             </div>
-            <p id="target-range" class="target-range">Demo range 25–35 °C</p>
-            <button id="request-target" class="request-target" type="submit" disabled>
-              <span id="request-label">Request target</span>
-              <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-            </button>
-          </form>
-          <div class="command-receipt" id="command-receipt" hidden>
-            <dl class="receipt-values">
-              <div><dt>Requested</dt><dd id="requested">—</dd></div>
-              <div><dt>Acknowledged</dt><dd id="acknowledged">—</dd></div>
-              <div><dt>Reported target</dt><dd id="reported">—</dd></div>
-            </dl>
-            <p id="command-feedback" class="command-feedback" role="status">No target requested for this channel</p>
-          </div>
+            <figcaption id="temperature-readout" class="chart-readout">
+              <time>—</time>
+              <div class="chart-values">
+                <span>Reading <b class="plot-reading">—</b></span>
+                <span>Target <b class="plot-target">—</b></span>
+              </div>
+            </figcaption>
+            <span class="sr-only chart-announcement" role="status"></span>
+          </figure>
         </div>
-      </section>
-    </div>
+        <div class="metric" data-channel="stirring">
+          <label class="metric-select">
+            <input class="sr-only" type="radio" name="channel" value="stirring" aria-label="Stirring speed">
+            <span class="metric-content">
+              <span class="metric-name">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M10 11C7 7 9 2 14 2c3 0 4 2 2 4l-3 4m1 2c5-1 9 3 6 7-1 2-4 2-5-1l-2-4m-2 0c-2 5-8 5-9 1-1-3 1-5 4-4l4 1"/></svg>
+                Stirring speed
+              </span>
+              <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit">RPM</span></span>
+              <span class="metric-baseline">Target <span class="metric-target">—</span></span>
+            </span>
+          </label>
+          <figure class="metric-chart" aria-label="Stirring trend">
+            <div class="chart-frame">
+              <canvas tabindex="0" role="img" aria-label="Stirring history" aria-describedby="chart-keyboard stirring-readout"></canvas>
+              <p class="chart-empty">Waiting for the first sample.</p>
+            </div>
+            <figcaption id="stirring-readout" class="chart-readout">
+              <time>—</time>
+              <div class="chart-values">
+                <span>Reading <b class="plot-reading">—</b></span>
+                <span>Target <b class="plot-target">—</b></span>
+              </div>
+            </figcaption>
+            <span class="sr-only chart-announcement" role="status"></span>
+          </figure>
+        </div>
+        <div class="metric" data-channel="ph">
+          <label class="metric-select">
+            <input class="sr-only" type="radio" name="channel" value="ph" aria-label="pH">
+            <span class="metric-content">
+              <span class="metric-name">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c-1.3 4-7.5 8.4-7.5 12.5a7.5 7.5 0 0 0 15 0C19.5 10.4 13.3 6 12 2ZM8 14.5c0 2 1.3 3.5 3 4"/></svg>
+                pH
+              </span>
+              <span class="metric-reading"><span class="metric-value">—</span><span class="metric-unit"></span></span>
+              <span class="metric-baseline">Target <span class="metric-target">—</span></span>
+            </span>
+          </label>
+          <figure class="metric-chart" aria-label="pH trend">
+            <div class="chart-frame">
+              <canvas tabindex="0" role="img" aria-label="pH history" aria-describedby="chart-keyboard ph-readout"></canvas>
+              <p class="chart-empty">Waiting for the first sample.</p>
+            </div>
+            <figcaption id="ph-readout" class="chart-readout">
+              <time>—</time>
+              <div class="chart-values">
+                <span>Reading <b class="plot-reading">—</b></span>
+                <span>Target <b class="plot-target">—</b></span>
+              </div>
+            </figcaption>
+            <span class="sr-only chart-announcement" role="status"></span>
+          </figure>
+        </div>
+      </fieldset>
+    </section>
+
+    <section class="panel rig-status" aria-labelledby="rig-status-title">
+      <div class="panel-head">
+        <h2 id="rig-status-title">Controller status</h2>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>
+      </div>
+      <dl class="status-list">
+        <div><dt>Data source</dt><dd id="data-source">—</dd></div>
+        <div><dt>Connection</dt><dd id="source-connection">Connecting</dd></div>
+        <div><dt>Freshness</dt><dd id="sample-freshness" data-state="waiting">Waiting for telemetry</dd></div>
+        <div><dt>Last sample</dt><dd><time id="sample-time">—</time></dd></div>
+        <div id="latest-request" hidden>
+          <dt>Latest request</dt><dd id="latest-outcome">—</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="panel command" aria-labelledby="target-heading">
+      <div class="command-body">
+        <h2 id="target-heading">Target control</h2>
+        <p id="read-only" class="read-only">Waiting for the dashboard to connect.</p>
+        <form id="target-form" hidden>
+          <label id="target-label" for="target-value">Temperature target</label>
+          <div class="target-field">
+            <input id="target-value" type="number" step="any" placeholder="Enter target" required aria-describedby="target-range command-feedback">
+            <span id="target-unit" class="target-unit" aria-hidden="true">°C</span>
+          </div>
+          <p id="target-range" class="target-range">Demo range 25–35 °C</p>
+          <button id="request-target" class="request-target" type="submit" disabled>
+            <span id="request-label">Request target</span>
+            <svg class="icon send" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 9-18 9 3-9-3-9Zm3 9h15"/></svg>
+            <svg class="icon check" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+          </button>
+        </form>
+      </div>
+      <div class="command-receipt" id="command-receipt" hidden>
+        <div class="receipt-head">
+          <h2>Request trace</h2>
+          <span id="request-id"></span>
+        </div>
+        <dl class="receipt-values">
+          <div><dt><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg>Requested</dt><dd id="requested">—</dd></div>
+          <div><dt><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>Acknowledged</dt><dd id="acknowledged">—</dd></div>
+          <div><dt><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>Reported target</dt><dd id="reported">—</dd></div>
+        </dl>
+        <p id="command-feedback" class="command-feedback" role="status">No target requested for this channel</p>
+      </div>
+      <div class="log-summary" id="log-summary" hidden>
+        <h2>Measurement history</h2>
+        <dl class="status-list">
+          <div><dt>Buffered samples</dt><dd id="sample-count">0</dd></div>
+          <div><dt>First sample</dt><dd><time id="first-sample">—</time></dd></div>
+        </dl>
+        <p class="panel-caption">Export CSV includes the latest 300 samples.</p>
+      </div>
+    </section>
     <section class="panel serial-panel" aria-labelledby="serial-title">
       <div class="serial-header">
         <div>
-          <h2 id="serial-title">Serial monitor</h2>
+          <h2 id="serial-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 7 7-7 7m9 0h7"/></svg>Serial monitor</h2>
           <p class="panel-caption" id="serial-source">Waiting for controller</p>
         </div>
-        <button class="serial-toggle" id="serial-toggle" type="button" disabled>Pause output</button>
+        <button class="secondary serial-toggle" id="serial-toggle" type="button" disabled>Pause output</button>
       </div>
       <div class="serial-body">
         <p id="serial-empty">Waiting for controller output</p>

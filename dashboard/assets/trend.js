@@ -28,7 +28,7 @@ export function createTrend(canvas, key, onInspect) {
       return;
     }
 
-    const left = 44, right = width - 12, top = 12, bottom = height - 28;
+    const left = 47, right = width - 9, top = 11, bottom = height - 25;
     const values = samples.flatMap(sample => [sample.readings[key], sample.targets[key]]);
     // Normalise first to keep the chart finite for large numeric inputs.
     const magnitude = Math.max(1, ...values.map(Math.abs));
@@ -41,29 +41,35 @@ export function createTrend(canvas, key, onInspect) {
     geometry = {x, left, right};
 
     ctx.font = `11px ${token("--font-code")}`;
+    ctx.textAlign = "right";
     ctx.fillStyle = token("--muted-foreground");
     ctx.strokeStyle = token("--plot-grid");
-    for (let index = 0; index <= 4; index++) {
-      const lineY = top + (bottom - top) * index / 4;
-      const value = (high + pad - (high - low + 2 * pad) * index / 4) * magnitude;
+    const ticks = height >= 150 ? 4 : 2;
+    for (let index = 0; index <= ticks; index++) {
+      const lineY = top + (bottom - top) * index / ticks;
+      const value = (high + pad - (high - low + 2 * pad) * index / ticks) * magnitude;
       ctx.beginPath();
       ctx.moveTo(left, lineY);
       ctx.lineTo(right, lineY);
       ctx.stroke();
       const formatter = Math.abs(value) > 9999 ? largeNumber : axisNumber;
-      ctx.fillText(formatter.format(value), 0, lineY + 4, left - 5);
+      ctx.fillText(formatter.format(value), left - 9, lineY + 4, left - 10);
     }
-    const timeIntervals = right - left >= 240 ? 3 : 1;
+    const timeIntervals = Math.max(1, Math.min(4, Math.floor((right - left) / 95)));
     for (let index = 0; index <= timeIntervals; index++) {
       const fraction = index / timeIntervals;
       const column = left + (right - left) * fraction;
+      ctx.beginPath();
+      ctx.moveTo(column, top);
+      ctx.lineTo(column, bottom);
+      ctx.stroke();
       ctx.textAlign = index === 0 ? "left" : index === timeIntervals ? "right" : "center";
       ctx.fillText(shortTime.format(start + (end - start) * fraction), column, height - 6);
     }
 
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left - 4, top - 4, right - left + 8, bottom - top + 8);
+    ctx.rect(left - 8, top - 8, right - left + 16, bottom - top + 16);
     ctx.clip();
     const groups = [[]];
     for (const sample of samples) {
@@ -84,19 +90,23 @@ export function createTrend(canvas, key, onInspect) {
         ctx.lineTo(x(sample), valueY(sample));
       });
     };
+    const fill = ctx.createLinearGradient(0, top, 0, bottom);
+    fill.addColorStop(0, token("--trace") + "54");
+    fill.addColorStop(1, token("--trace") + "04");
+    ctx.lineJoin = "round";
     for (const group of groups) {
-      ctx.fillStyle = token("--plot-fill");
+      ctx.fillStyle = fill;
       drawGroup(group, "readings", false);
       ctx.lineTo(x(group.at(-1)), bottom);
       ctx.lineTo(x(group[0]), bottom);
       ctx.fill();
       ctx.strokeStyle = token("--plot-target");
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 1.8;
       ctx.setLineDash([6, 5]);
       drawGroup(group, "targets", true);
       ctx.stroke();
-      ctx.strokeStyle = token("--primary");
-      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = token("--trace");
+      ctx.lineWidth = 2.3;
       ctx.setLineDash([]);
       drawGroup(group, "readings", false);
       ctx.stroke();
@@ -115,12 +125,15 @@ export function createTrend(canvas, key, onInspect) {
     ctx.beginPath();
     ctx.arc(x(inspected), y(inspected.targets[key]), 4.5, 0, 2 * Math.PI);
     ctx.stroke();
-    ctx.fillStyle = token("--primary");
+    ctx.fillStyle = token("--trace");
     ctx.beginPath();
-    ctx.arc(x(inspected), y(inspected.readings[key]), 3, 0, 2 * Math.PI);
+    ctx.arc(x(inspected), y(inspected.readings[key]), 4.6, 0, 2 * Math.PI);
     ctx.fill();
+    ctx.strokeStyle = token("--card");
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
     ctx.restore();
-    onInspect(inspected, announce);
+    onInspect(inspected, announce, inspectedAt ? (x(inspected) - left) / (right - left) : null);
   }
 
   function inspect(index, announce = false) {
@@ -128,15 +141,19 @@ export function createTrend(canvas, key, onInspect) {
     draw(announce);
   }
 
-  canvas.addEventListener("pointermove", event => {
-    if (!geometry || event.pointerType === "touch") return;
+  function inspectPointer(event) {
+    if (!geometry) return;
     const at = event.clientX - canvas.getBoundingClientRect().left;
     if (at < geometry.left || at > geometry.right) return;
     const nearest = samples.reduce((best, sample, index) =>
       Math.abs(geometry.x(sample) - at) < Math.abs(geometry.x(samples[best]) - at) ? index : best, 0);
     if (samples[nearest].sampled_at !== inspectedAt) inspect(nearest);
+  }
+  canvas.addEventListener("pointermove", inspectPointer);
+  canvas.addEventListener("pointerdown", inspectPointer);
+  canvas.addEventListener("pointerleave", event => {
+    if (inspectedAt && event.pointerType !== "touch") inspect(-1);
   });
-  canvas.addEventListener("pointerleave", () => { if (inspectedAt) inspect(-1); });
   canvas.addEventListener("blur", () => { if (inspectedAt) inspect(-1); });
   canvas.addEventListener("keydown", event => {
     if (!samples.length || !["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(event.key)) return;

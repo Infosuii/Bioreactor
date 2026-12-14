@@ -10,9 +10,11 @@ python3 dashboard/server.py --mode demo --log /tmp/bioreactor-demo.jsonl
 
 Open [the dashboard](http://127.0.0.1:8080/). Demo mode launches a separate mock controller process and exchanges JSON Lines over private stdin and stdout pipes. The controller provides a sample about once a second.
 
-Select Temperature in the readings strip. In Target control, enter 31.5 °C and press **Request target**. The acknowledgement and reported target should both reach 31.5 °C. Request 36 °C to see a rejection while the reported target stays at 31.5 °C.
+Select Temperature under **Measurements**. In Target control, enter 31.5 °C and press **Request target**. The acknowledgement and reported target should both reach 31.5 °C. Request 36 °C to see a rejection while the reported target stays at 31.5 °C.
 
-Each reading has its own chart and a 30s, 2m or 5m timeline. Hover over a plot or focus it and use the arrow keys to inspect samples. Press Escape to return to the latest sample. Controller status shows the data source, connection, age of the last sample and the latest demo request.
+Select 30s, 2m or 5m to compare all three plots over the same period. The solid line shows the reading and the dashed line shows the applied target. Hover over a plot, tap it or focus it and use the arrow keys to inspect samples. Press Escape to return to the latest sample. Controller status shows the data source, connection, age of the last sample and the latest demo request.
+
+**Export CSV** downloads the buffered history (up to 300 samples), regardless of the time window on screen. Each row includes the UTC time, mode, source, readings, applied targets and any matching command IDs. Keep the server's JSON Lines log for the complete run, including rejected requests and serial messages.
 
 The vessel shows which outputs the mock controller reports as on. Request a higher temperature to see the heater animate while the reading rises. The stirrer animates while it is on. The display holds still under reduced motion or when you pause it.
 

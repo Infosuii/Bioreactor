@@ -1,9 +1,17 @@
-const WIDTH = 340;
-const HEIGHT = 246;
+// The studio render and the overlay share a 460 x 420 orthographic view.
+const WIDTH = 460;
+const HEIGHT = 420;
 const turn = Math.PI * 2;
+const probes = {
+  stirring: {ink: "#5cffe0", points: [[23, 67], [82, 67], [119, 30], [189, 30], [208, 49]]},
+  ph: {ink: "#d4acff", points: [[441, 232], [363, 232], [337, 258], [300, 258]]},
+  temperature: {ink: "#69b8ff", points: [[23, 291], [88, 291], [108, 271], [161, 271]]},
+};
 
 export function createVessel(canvas, reducedMotion) {
   const ctx = canvas.getContext("2d");
+  const model = new Image();
+  const studio = document.createElement("canvas");
   let visible = false;
   let paused = false;
   let selected = "temperature";
@@ -12,26 +20,6 @@ export function createVessel(canvas, reducedMotion) {
   let lastFrame;
   let phase = 0;
   let scale = 1;
-
-  function box(x, y, width, height, radius, fill, border) {
-    ctx.beginPath();
-    ctx.roundRect(x, y, width, height, radius);
-    ctx.fillStyle = fill;
-    ctx.fill();
-    if (border) {
-      ctx.strokeStyle = border;
-      ctx.stroke();
-    }
-  }
-
-  function line(colour, width, ...points) {
-    ctx.beginPath();
-    ctx.moveTo(...points[0]);
-    for (const point of points.slice(1)) ctx.lineTo(...point);
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = width;
-    ctx.stroke();
-  }
 
   function ellipse(x, y, rx, ry, fill, stroke) {
     ctx.beginPath();
@@ -46,148 +34,127 @@ export function createVessel(canvas, reducedMotion) {
     }
   }
 
-  function envelope() {
-    ctx.beginPath();
-    ctx.moveTo(86, 72);
-    ctx.quadraticCurveTo(170, 96, 254, 72);
-    ctx.lineTo(254, 181);
-    ctx.bezierCurveTo(254, 210, 86, 210, 86, 181);
-    ctx.closePath();
+  // Cache the lighting, perspective grid and glass when the panel is resized.
+  function prepareStudio() {
+    if (!canvas.clientWidth) return;
+    scale = canvas.clientWidth / WIDTH * Math.min(window.devicePixelRatio || 1, 2);
+    studio.width = canvas.width = Math.round(WIDTH * scale);
+    studio.height = canvas.height = Math.round(HEIGHT * scale);
+    const bg = studio.getContext("2d");
+    bg.scale(scale, scale);
+    bg.save();
+    bg.translate(230, 368);
+    bg.scale(1, .3);
+    const glow = bg.createRadialGradient(0, 0, 0, 0, 0, 229);
+    glow.addColorStop(0, "#030e27");
+    glow.addColorStop(.42, "#071939");
+    glow.addColorStop(.64, "#267ade66");
+    glow.addColorStop(1, "#267ade00");
+    bg.fillStyle = glow;
+    bg.fillRect(-230, -230, 460, 460);
+    for (const radius of [142, 150, 182]) {
+      bg.beginPath();
+      bg.arc(0, 0, radius, 0, turn);
+      bg.strokeStyle = radius === 150 ? "#6fbbff85" : "#63a7ff52";
+      bg.lineWidth = 1.5;
+      bg.stroke();
+    }
+    bg.rotate(Math.PI / 4);
+    bg.strokeStyle = "#89beff2a";
+    for (let x = -185; x <= 185; x += 28) {
+      const half = Math.sqrt(200 ** 2 - x ** 2);
+      bg.beginPath();
+      bg.moveTo(x, -half);
+      bg.lineTo(x, half);
+      bg.moveTo(-half, x);
+      bg.lineTo(half, x);
+      bg.stroke();
+    }
+    bg.restore();
+    if (model.naturalWidth) bg.drawImage(model, 0, 0, WIDTH, HEIGHT);
+    refresh();
   }
 
-  function drawImpeller(angle, colour) {
-    const rear = Math.sin(angle) > 0 ? angle + Math.PI : angle;
-    const paddle = [[4, -2], [22, -5], [31, -3], [30, 5], [20, 6], [4, 2]];
-    for (const [direction, opacity] of [[rear, .62], [rear + Math.PI, 1]]) {
-      const cosine = Math.cos(direction);
-      const sine = Math.sin(direction);
+  function drawRotor(angle) {
+    ctx.save();
+    ctx.translate(230, 287);
+    ctx.scale(1, .265);
+    ctx.rotate(angle);
+    for (let i = 0; i < 3; i++) {
+      ctx.rotate(turn / 3);
+      const blade = ctx.createLinearGradient(0, -9, 0, 11);
+      blade.addColorStop(0, "#c2f5ff");
+      blade.addColorStop(.42, "#7cc7ff");
+      blade.addColorStop(.5, "#2771be");
+      blade.addColorStop(1, "#10347e");
+      ctx.fillStyle = blade;
       ctx.beginPath();
-      paddle.forEach(([radius, tangent], index) => {
-        const x = 170 + radius * cosine - tangent * sine;
-        const y = 168 + (radius * sine + tangent * cosine) * .28;
-        if (index === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.closePath();
-      ctx.save();
-      ctx.globalAlpha = opacity;
-      ctx.fillStyle = colour;
+      ctx.moveTo(3, -4);
+      ctx.quadraticCurveTo(58, -23, 56, 1);
+      ctx.quadraticCurveTo(50, 20, 3, 5);
       ctx.fill();
-      ctx.restore();
     }
-    ellipse(170, 168, 4, 3.5, colour);
+    ctx.restore();
+    ellipse(230, 287, 8, 3.5, "#4699da", "#afeaff");
+  }
+
+  function drawWater() {
+    ctx.save();
+    ctx.lineWidth = 1;
+    if (activity?.stirrer) {
+      for (let i = 0; i < 45; i++) {
+        const progress = (i * .381 + phase * (.07 + (i % 5) * .013)) % 1;
+        const x = 230 + (24 + i * 19 % 67) * Math.sin(i * 7 + phase * .64);
+        ctx.globalAlpha = .65 * Math.sin(progress * Math.PI);
+        ellipse(x, 297 - progress * 106, .55 + i % 3 * .43, 1.1, "#d0ffff");
+      }
+      ctx.globalAlpha = .56;
+      for (const [i, y] of [177, 185, 230, 256, 294].entries()) {
+        const r = 91 - (i * 21) % 37;
+        const start = phase * 1.6 + i * 2.2;
+        ctx.beginPath();
+        ctx.ellipse(230, y, r, r * .25, 0, start, start + 2.3);
+        ctx.strokeStyle = "#affaff";
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+    drawRotor(activity?.stirrer ? phase * 2.6 : 0);
+    if (activity?.heater) {
+      ctx.globalAlpha = .7 + Math.sin(phase * 3) * .2;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = "#ff733b";
+      ctx.strokeStyle = "#ffd497";
+      ctx.lineWidth = 2;
+      for (const y of [298, 303]) {
+        ctx.beginPath();
+        ctx.ellipse(230, y, 98, 22, 0, .35, Math.PI - .35);
+        ctx.stroke();
+      }
+    }
+    if (activity?.ph_control) {
+      ctx.globalAlpha = 1 - phase % 1;
+      ellipse(300, 270, 20 * (phase % 1), 7 * (phase % 1), null, probes.ph.ink);
+    }
+    ctx.restore();
   }
 
   function draw() {
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    const metal = "#668983";
-    const edge = "#a6cbc6";
-    const heat = activity?.heater ? "#ffc179" : metal;
-    const motor = activity?.stirrer ? "#a8f2dd" : metal;
-    const ph = activity?.ph_control ? "#d6c1ff" : metal;
-    const shell = ctx.createLinearGradient(86, 0, 254, 0);
-    shell.addColorStop(0, "#345b54");
-    shell.addColorStop(.2, "#203f3b");
-    shell.addColorStop(.77, "#1b3833");
-    shell.addColorStop(1, "#3b6059");
-
-    ctx.save();
-    ctx.globalAlpha = .24;
-    for (let x = 12; x <= 328; x += 16) line("#538177", 1, [x, 8], [x, 230]);
-    for (let y = 8; y <= 232; y += 16) line("#538177", 1, [12, y], [328, y]);
-    ctx.restore();
-
-    ellipse(170, 225, 111, 10, "#112825");
-    for (const x of [107, 217]) box(x, 183, 16, 37, 4, "#33534e", metal);
-    for (const x of [98, 208]) box(x, 216, 34, 7, 3, "#527a70", metal);
-    envelope();
-    ctx.fillStyle = shell;
-    ctx.fill();
-
-    ctx.save();
-    envelope();
-    ctx.clip();
-    const water = ctx.createLinearGradient(0, 110, 0, 205);
-    water.addColorStop(0, "#337f71");
-    water.addColorStop(1, "#163e39");
-    const stirAngle = activity?.stirrer ? phase * turn * .68 : 0;
-    const surfaceRipple = activity?.stirrer ? 3 * Math.sin(stirAngle) : 0;
-    ctx.beginPath();
-    ctx.moveTo(86, 111);
-    ctx.bezierCurveTo(119, 122 + surfaceRipple, 203, 120 - surfaceRipple, 254, 110);
-    ctx.lineTo(254, 208);
-    ctx.lineTo(86, 208);
-    ctx.closePath();
-    ctx.fillStyle = water;
-    ctx.fill();
-    ellipse(170, 111, 82, 10, "#3d8a79", "#6bb7a4");
-
-    if (activity?.stirrer) {
-      ctx.save();
-      ctx.globalAlpha = .56;
-      ctx.setLineDash([18, 10, 6, 11]);
-      ctx.lineDashOffset = -phase * 25;
-      for (const [y, rx] of [[129, 57], [147, 59], [165, 54]]) {
-        ellipse(170, y, rx, 7, null, "#83cdb8");
-      }
-      ctx.restore();
-    }
-
-    if (activity?.heater) {
-      for (let i = 0; i < 3; i++) {
-        ctx.save();
-        ctx.globalAlpha = .32 + .22 * Math.sin(phase * 3 + i);
-        const x = 114 + i * 11;
-        ctx.beginPath();
-        ctx.moveTo(x, 175);
-        ctx.bezierCurveTo(x - 9, 166, x + 9, 155, x, 145);
-        ctx.strokeStyle = heat;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    line(edge, 4, [170, 58], [170, 168]);
-    drawImpeller(stirAngle, motor);
-    ctx.restore();
-
-    envelope();
-    ctx.strokeStyle = edge;
-    ctx.lineWidth = 1.35;
-    ctx.stroke();
-    ellipse(170, 71, 84, 13, "#3c6159", edge);
-    ellipse(170, 69, 75, 8, "#294d46", metal);
-    for (const x of [105, 235]) ellipse(x, 71, 4, 2, edge);
-    box(144, 35, 52, 29, 6, "#274b46", edge);
-    box(150, 23, 40, 16, 4, "#4b716a", metal);
-    for (const x of [152, 161, 170, 179, 188]) line(metal, 1.5, [x, 42], [x, 54]);
-    ellipse(185, 30, 3, 3, motor);
-    if (selected === "stirring") ellipse(170, 43, 34, 25, null, "#a8f2dd");
-
-    line(ph, 4, [226, 57], [226, 138]);
-    box(220, 49, 12, 16, 3, "#385d55", ph);
-    ellipse(226, 139, 4, 5, ph);
-    line(heat, 3, [47, 184], [103, 184], [111, 176], [122, 184], [133, 176], [144, 184]);
-    const probes = [
-      {x: 47, y: 184, colour: heat, key: "temperature"},
-      {x: 226, y: 139, colour: ph, key: "ph"},
-    ];
-    line(ph, 1.5, [227, 105], [265, 105], [285, 91], [307, 91]);
-    ellipse(307, 91, 3, 3, ph);
-    for (const {x, y, colour, key} of probes) {
-      ellipse(x, y, 4, 4, colour);
-      if (selected === key) ellipse(x, y, 8, 8, null, "#e0ffef");
-    }
-    if (activity?.ph_control) {
-      const pulse = phase % 1;
-      ctx.save();
-      ctx.globalAlpha = .85 * (1 - pulse);
-      ellipse(226, 141, 7 + 14 * pulse, 4 + 8 * pulse, null, ph);
-      ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(studio, 0, 0);
+    ctx.scale(scale, scale);
+    if (model.naturalWidth) drawWater();
+    for (const [key, {ink, points}] of Object.entries(probes)) {
+      const focus = key === selected;
+      ctx.beginPath();
+      for (const point of points) ctx.lineTo(...point);
+      ctx.lineWidth = focus ? 1.6 : 1;
+      ctx.strokeStyle = focus ? ink : "#bed9ffb0";
+      ctx.stroke();
+      const [x, y] = points.at(-1);
+      if (focus) ellipse(x, y, 10, 10, "#0a1f4388", ink);
+      ellipse(x, y, 4.3, 4.3, ink, "#0a244c");
     }
   }
 
@@ -197,9 +164,11 @@ export function createVessel(canvas, reducedMotion) {
   }
 
   function tick(now) {
-    if (lastFrame !== undefined) phase += Math.min(now - lastFrame, 50) / 1000;
-    lastFrame = now;
-    draw();
+    if (lastFrame === undefined || now - lastFrame >= 32) {
+      if (lastFrame !== undefined) phase += Math.min(now - lastFrame, 70) / 1000;
+      lastFrame = now;
+      draw();
+    }
     frame = requestAnimationFrame(tick);
   }
 
@@ -213,15 +182,9 @@ export function createVessel(canvas, reducedMotion) {
     if (canAnimate() && frame === undefined) frame = requestAnimationFrame(tick);
   }
 
-  function resize() {
-    scale = canvas.clientWidth / WIDTH * Math.min(window.devicePixelRatio || 1, 2);
-    if (!scale) return;
-    canvas.width = Math.round(WIDTH * scale);
-    canvas.height = Math.round(HEIGHT * scale);
-    refresh();
-  }
-
-  new ResizeObserver(resize).observe(canvas);
+  model.onload = prepareStudio;
+  model.src = "/assets/vessel.webp";
+  new ResizeObserver(prepareStudio).observe(canvas);
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting;
     refresh();
