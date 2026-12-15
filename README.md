@@ -1,5 +1,4 @@
-<p align="center">
-  <a name="bioreactor"></a>
+<p id="bioreactor" align="center">
   <img src="docs/images/bioreactor.svg" width="100%" alt="Bioreactor · UCL ENGF0001 · Group 17 — Temperature, stirring and pH">
 </p>
 
