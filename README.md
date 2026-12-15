@@ -1,93 +1,113 @@
-# Group 17 water teaching rig
+<p align="center">
+  <a name="bioreactor"></a>
+  <img src="docs/images/bioreactor.svg" width="100%" alt="Bioreactor · UCL ENGF0001 · Group 17 — Temperature, stirring and pH">
+</p>
 
-UCL ENGF0001 Challenge 2, 2026/27. For the software demo, start at [Quickstart](#quickstart). For the report, go straight to the [campus replay results](anomaly/results/campus-replay.md). This repository holds Group 17's work toward a connected controller for the water-based teaching rig. It contains a laptop dashboard and logger, inert two-board firmware (Nano ESP32 controller and ESP32 gateway), standalone bench sketches, pH calibration evidence and course-simulator capture and replay results.
+<p align="center">
+  <a href="#quickstart"><strong>Quickstart</strong></a> ·
+  <a href="#demo-day">Demo day</a> ·
+  <a href="#simulator-replay">Results</a> ·
+  <a href="#tests">Tests</a>
+</p>
 
-None of the firmware in [firmware/](firmware/README.md) reads a sensor or drives an output. The fitted rig, its control loops and the external broker path have not been tested from this repository. See [Status](#status).
+We built **Bioreactor** for [UCL’s ENGF0001 Challenge 2](docs/challenge-2/README.md) (2026/27). Try the dashboard with simulated readings or explore the [Arduino sketches](bench/README.md) for the water rig.
 
 ## Quickstart
 
-You need Python 3.10 or newer and a browser. Nothing needs installing. Run from the repository root:
+Run the demo from the repository root with **Python 3.10+**. No extra packages or hardware needed.
 
 ```sh
-python3 dashboard/server.py --mode demo --log /tmp/bioreactor-demo.jsonl
+python3 dashboard/server.py \
+  --mode demo \
+  --log /tmp/rig-demo.jsonl
 ```
 
-Open <http://127.0.0.1:8080/>. Select **Temperature**, enter 31.5 °C and press **Request target**. The request is confirmed once the mock controller's telemetry reports the same command ID. You can follow that ID through the request, acknowledgement and telemetry lines in the JSON Lines log.
+Open [the dashboard](http://127.0.0.1:8080/), select **Temperature**, enter **31.5 °C** and click **Request target**.
 
-To send the same request through a simulated gateway and the inert I²C controller, stop the server with Ctrl-C and start the [two-board demo](dashboard/README.md#two-board-gateway-demo):
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+  <img src="docs/images/dashboard-light.png" width="100%" alt="Demo dashboard with a vessel schematic, three two-minute plots and a confirmed temperature target of 31.5 °C">
+</picture>
+
+The dashed line jumps to **31.5 °C** while the solid line catches up. **Confirmed in telemetry** means the mock controller reported the new target with the matching command ID.
+
+<details>
+<summary><strong>Try the two-board simulation</strong></summary>
+
+Stop the server with **Ctrl+C**, then restart it with a [simulated ESP32 gateway and Nano controller](dashboard/README.md#two-board-gateway-demo).
 
 ```sh
-python3 dashboard/server.py --mode demo --demo-link two-board-sim --log /tmp/bioreactor-two-board.jsonl
+python3 dashboard/server.py \
+  --mode demo \
+  --demo-link two-board-sim \
+  --log /tmp/two-board.jsonl
 ```
+
+Repeat the request and look for `CMD`, `ACK` and `TEL` in the serial monitor. The JSON Lines log links the request, acknowledgement and reported target by command ID. **Export CSV** saves up to 300 recent samples.
+
+</details>
+
+## Demo day
+
+> it was genuinely la fairs during the actual demo though
+
+The [14 December checklist](bench/README.md#physical-demo-on-14-december) covers the two Nano ESP32 boards on the water rig. For the earlier Uno pH test, see the [raw readings and repeat check](evidence/ph-probe/2026-12-02-buffer-run/README.md) or the [calibration plot](evidence/ph-probe/2026-12-02-buffer-run/calibration.png).
+
+## Simulator replay
+
+The fault detector uses a separate, read-only UCL simulator feed. The purple bands mark the eight temperature sensor faults in the [11 December recording](anomaly/results/campus-replay.md).
+
+[![Temperature over 4,030 seconds of simulator data, with eight labelled periods of sensor bias and a 30 °C target](docs/images/simulator.svg)](anomaly/results/campus-timeline.pdf)
+
+When the first fault cleared, the sensor read **35.95 °C** against a **30 °C** target. That gap kept the original alarm on. The revised detector looks for sudden changes in the reading to tell when a fault starts and ends.
+
+The revised detector caught all 543 fault windows in the 3,600 one-second samples. False positives fell from **2,597 to zero**. We used the same recording to develop and score the revision. We still need to test it on a fresh capture.
+
+[Replay the recording](anomaly/campus-capture.md#replay-oms-campus-recording) · [Full timeline](anomaly/results/campus-timeline.pdf) · [Metrics](anomaly/results/campus-metrics.json) · [Synthetic tests](anomaly/synthetic-replay.md)
 
 ## How the parts connect
 
-```mermaid
-flowchart LR
-  subgraph SIM["1 · Laptop simulation, no hardware"]
-    D1["Dashboard<br/>--mode demo"] <-->|"targets · ack + telemetry<br/>private pipes"| M["mock_controller.py<br/>or two_board_sim.py"]
-  end
-  subgraph USB["2 · USB command demo, opt-in builds"]
-    D2["Dashboard<br/>--demo-link serial"] <-->|"CMD · ACK, TEL<br/>USB serial"| G2["Gateway"]
-    G2 <-->|"I²C command,<br/>ack, state"| C2["Nano controller<br/>integer model"]
-  end
-  subgraph LIVE["3 · Live telemetry, read-only"]
-    C3["Nano controller<br/>synthetic snapshots"] -->|"I²C poll"| G3["Gateway"]
-    G3 -->|"MQTT over TLS"| B[("Broker")]
-    B --> D3["Dashboard<br/>--mode live"]
-  end
-```
+The [dashboard](dashboard/README.md) and [FlowFuse view](flowfuse/README.md) share a Python backend. The [two-board firmware](firmware/README.md) generates synthetic readings and never drives the physical rig.
 
-1. **Simulation** runs everything on the laptop. Both links accept, reject and time out targets.
-2. **USB command demo** is the only path that writes to a board. It needs the `WATER_RIG_COMMAND_DEMO` builds of both sketches, and the gateway refuses networking in that build. The values are still synthetic.
-3. **Live telemetry** is read-only. The gateway's default build publishes the controller's synthetic snapshots. The dashboard rejects target requests in live mode.
-
-With `--log`, every mode writes the same JSON Lines format. The [proposal](docs/Group-17-Proposal.pdf#page=3) and the [system diagram](docs/system-architecture.svg) show the intended integrated rig, where setpoints also travel over the network. That path has not been built.
-
-## Where to look
-
-| Area | Start here |
+| Mode | Data path |
 | --- | --- |
-| Demo | [Dashboard guide](dashboard/README.md): demo scenarios, two-board link, live telemetry and MQTT. The [FlowFuse view](flowfuse/README.md) runs on the same Python backend. |
-| Firmware | [Firmware guide](firmware/README.md): I²C and MQTT contracts, compile targets, Wi-Fi options, the [synthetic command demo](firmware/README.md#synthetic-command-demo) and the [next bench check](firmware/README.md#next-bench-check). |
-| Bench sketches | [bench/](bench/README.md): standalone heating, stirrer, pump, combined RigBench and Uno pH sketches. See the [Uno pH circuit](docs/ph-probe-circuit.md). |
-| Evidence | [pH buffer calibration, 2 December 2026](evidence/ph-probe/2026-12-02-buffer-run/README.md): raw CSVs, fit and plot. |
-| Handover | [Challenge 2 handover](docs/challenge-2/README.md): requirements, evidence and open items, plus the [build guide](docs/challenge-2/build.md), [assessment and demo notes](docs/challenge-2/assessment.md) and [course sources](docs/challenge-2/sources.md). |
-| Anomaly detection | [Simulator analysis](anomaly/README.md): campus capture, report results and separate synthetic tests. |
-| Tests | [Run the tests](#tests) below. |
+| [Laptop](#quickstart) | The dashboard exchanges requests and readings with a mock controller or a simulation of both boards. |
+| [USB](dashboard/README.md#real-boards-over-usb) | The ESP32 gateway passes commands to the Nano over I²C. Only the [command demo builds](firmware/README.md#synthetic-command-demo) accept requests. Networking stays off. |
+| [Live](dashboard/README.md#live-telemetry) | The dashboard receives readings from [MQTT](dashboard/README.md#connect-an-mqtt-broker) or a local adapter. It rejects target requests. |
+
+The [proposal](docs/Group-17-Proposal.pdf#page=3) and [system diagram](docs/system-architecture.svg) show a planned network control path. The dashboard cannot control the physical rig remotely.
 
 ## Status
 
-Checked on 13 December 2026 against the working tree. Hardware results come from the dated records linked here.
+Both laptop demos passed the request and confirmation checks. The [handover](docs/challenge-2/README.md) tracks the remaining hardware and network checks against the [course requirements](docs/challenge-2/sources.md).
 
-| Verified | How |
-| --- | --- |
-| Laptop demo, mock and two-board simulation | Dashboard unit tests, plus an HTTP request to the running server that was acknowledged and then confirmed by telemetry in each link. |
-| I²C snapshot and command wire formats | C++ host tests for both, plus the Python simulation checked against the same golden frames and serial transcripts. |
-| USB link handling | Tested through a pseudo-terminal standing in for the gateway port. No real board. |
-| Anomaly replay | Unit tests and synthetic fixtures. [Synthetic replay guide](anomaly/synthetic-replay.md#run-the-synthetic-replays) |
-| Uno pH probe calibration | pH 4, 7 and 10 buffers on 2 December. [Evidence](evidence/ph-probe/2026-12-02-buffer-run/README.md) |
-| Stirrer start and stop | Team report on 2 December, with no saved log. [Handover](docs/challenge-2/README.md#evidence-available-on-2-december) |
+<details>
+<summary><strong>Software checks and bench evidence</strong></summary>
 
-| Not yet tested | Notes |
+| Area | Evidence |
 | --- | --- |
-| Hardware upload and startup | The [physical bench sketches](bench/README.md#physical-demo-on-14-december) and [synthetic firmware](firmware/README.md) compiled on 14 December. No board was connected during review. |
-| Two boards over I²C, and the USB command demo on hardware | The ESP32-S3 register-select behaviour is assumed by the simulation. [Bench check](firmware/README.md#next-bench-check) |
-| Gateway Wi-Fi, eduroam and MQTT broker path | Needs an approved network, broker, CA and topic. |
-| FlowFuse view | No recorded run. |
-| Fitted sensors, actuators and control loops | Heating, stirring under load, pH dosing and the integrated rig. [Open items](docs/challenge-2/README.md#evidence-available-on-2-december) |
-| Independent course-feed validation | The [11 December campus replay](anomaly/results/campus-replay.md) used the same capture to revise and evaluate the detector. A fresh validation run is still needed. |
+| Dashboard | HTTP tests followed each request through acknowledgement and confirmation in telemetry. |
+| Firmware | C++ host tests cover the snapshot and command formats. The Python simulation uses the same reference frames and serial transcripts. The USB test uses a pseudo-terminal. |
+| Bench | The [Uno test](docs/ph-probe-circuit.md) used pH 4, 7 and 10 buffers on 2 December 2026. The team [reported the stirrer starting and stopping](docs/challenge-2/README.md#evidence-available-on-2-december) that day without a saved log. |
+| Builds | The physical bench sketches and synthetic firmware compiled on 14 December. See the [build guide](docs/challenge-2/build.md) and [board commands](firmware/README.md#compile). |
+
+The records here do not verify the integrated control loops, board startup, [physical I²C and USB links](firmware/README.md#next-bench-check), gateway Wi-Fi and broker connection, or the FlowFuse view.
+
+</details>
 
 ## Tests
 
-From the repository root, with Python 3.10 or newer:
-
 ```sh
-python3 -m unittest discover -s dashboard -v
-python3 -m unittest discover -s anomaly -v
+python3 -m unittest discover \
+  -s dashboard -v
+python3 -m unittest discover \
+  -s anomaly -v
 ```
 
-The dashboard suite also compiles and runs `firmware/test_command.cpp` when `c++` is available, and skips that test otherwise. The two firmware host tests can also be run directly without the Arduino core:
+The dashboard suite runs the C++ command test when a compiler is available. Run [`bench/tests/run.sh`](bench/tests/run.sh) for both wire formats and the mock hardware tests.
+
+<details>
+<summary><strong>Run just the two C++ protocol tests</strong></summary>
 
 ```sh
 c++ -std=c++11 -Wall -Wextra -Werror -I firmware/libraries/WaterRigSnapshot/src \
@@ -96,4 +116,8 @@ c++ -std=c++11 -Wall -Wextra -Werror -I firmware/libraries/WaterRigSnapshot/src 
   firmware/test_command.cpp -o /tmp/water-rig-command-test && /tmp/water-rig-command-test
 ```
 
-The [board compile commands](firmware/README.md#compile) need the Espressif Arduino core and PubSubClient.
+</details>
+
+---
+
+[Challenge 2 handover](docs/challenge-2/README.md) · [Assessment and demo](docs/challenge-2/assessment.md) · [Anomaly detection](anomaly/README.md) · [Back to top](#bioreactor)

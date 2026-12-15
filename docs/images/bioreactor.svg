@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-labelledby="title desc">
+  <title id="title">Bioreactor · UCL ENGF0001 · Group 17</title>
+  <desc id="desc">Temperature, stirring and pH. An illustration of the water vessel from the dashboard.</desc>
+  <defs>
+    <radialGradient id="night" cx="76%" cy="51%" r="70%">
+      <stop stop-color="#133d77"/><stop offset=".42" stop-color="#0b2144"/><stop offset="1" stop-color="#071226"/>
+    </radialGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="14" r="1.15" fill="#9ecbff" opacity=".27"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#071226"/><stop offset=".54" stop-color="#071226" stop-opacity="1"/><stop offset=".78" stop-color="#071226" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="steel">
+      <stop stop-color="#103366"/><stop offset=".1" stop-color="#518ccc"/><stop offset=".14" stop-color="#a1ddff"/>
+      <stop offset=".2" stop-color="#205293"/><stop offset=".42" stop-color="#0e2751"/><stop offset=".67" stop-color="#528fc8"/>
+      <stop offset=".73" stop-color="#c3efff"/><stop offset=".79" stop-color="#2f649e"/><stop offset=".94" stop-color="#0d2b54"/><stop offset="1" stop-color="#568dcb"/>
+    </linearGradient>
+    <linearGradient id="lid" x2=".8" y2="1">
+      <stop stop-color="#509bd7"/><stop offset=".45" stop-color="#174075"/><stop offset=".88" stop-color="#2f659d"/><stop offset="1" stop-color="#83c8ff"/>
+    </linearGradient>
+    <linearGradient id="glass">
+      <stop stop-color="#4ccfff" stop-opacity=".4"/><stop offset=".12" stop-color="#9cf1ff" stop-opacity=".19"/>
+      <stop offset=".44" stop-color="#0a2c64" stop-opacity=".26"/><stop offset=".78" stop-color="#4cafff" stop-opacity=".15"/><stop offset="1" stop-color="#a0ecff" stop-opacity=".36"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#18d9ed"/><stop offset=".28" stop-color="#0784de"/><stop offset="1" stop-color="#08328f"/>
+    </linearGradient>
+    <linearGradient id="surface" x2=".9" y2=".4">
+      <stop stop-color="#66ffea"/><stop offset="1" stop-color="#2090fe"/>
+    </linearGradient>
+    <radialGradient id="pool">
+      <stop stop-color="#32caff" stop-opacity=".5"/><stop offset="1" stop-color="#0a6bff" stop-opacity="0"/>
+    </radialGradient>
+    <g id="bolt" stroke="#9fddff" stroke-width="1.1">
+      <path d="M-5 0v-5H5v5q-5 3-10 0Z" fill="url(#steel)"/>
+      <ellipse cy="-5" rx="5" ry="2" fill="#1a4981"/>
+    </g>
+    <g id="ring" stroke="#93cfff" stroke-width="1.5">
+      <path d="M-104 0v13a104 27 0 0 0 208 0V0Z" fill="url(#steel)"/>
+      <path d="M-104 8a104 27 0 0 0 208 0" fill="none" stroke="#101d43" stroke-width="3"/>
+      <ellipse rx="104" ry="27" fill="url(#lid)"/>
+      <ellipse rx="94" ry="22" fill="#102e57" stroke="#4985c8"/>
+    </g>
+    <g id="leg">
+      <rect x="-8" y="0" width="16" height="29" rx="4" fill="url(#steel)" stroke="#74bae9"/>
+      <ellipse cy="29" rx="10" ry="3.5" fill="#091839" stroke="#78abec"/>
+    </g>
+    <g id="signal" fill="none">
+      <path d="M490 297C654 297 596 124 765 124S988 311 1216 84"/>
+      <path d="M490 304C663 304 610 134 765 134S996 315 1216 105"/>
+      <path d="M490 311C675 311 621 144 765 144S1004 319 1216 126"/>
+      <path d="M490 318C686 318 634 154 765 154S1012 323 1216 147"/>
+      <path d="M490 325C697 325 647 164 765 164S1020 327 1216 168"/>
+    </g>
+    <clipPath id="frame"><rect width="1200" height="360" rx="22"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="1200" height="360" fill="url(#night)"/>
+    <rect width="1200" height="360" fill="url(#grid)"/>
+    <use xlink:href="#signal" stroke="#459fff" stroke-width="1.35" opacity=".43"/>
+    <use xlink:href="#signal" transform="translate(0 407) scale(1 -.92)" stroke="#52efdc" opacity=".28"/>
+    <rect width="950" height="360" fill="url(#fade)"/>
+
+    <!-- Vessel illustration, centred on the drive shaft. -->
+    <g transform="translate(911 0)" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cy="295" rx="222" ry="58" fill="url(#pool)"/>
+      <g fill="none" stroke="#77c6ff" opacity=".55">
+        <ellipse cy="295" rx="144" ry="35"/>
+        <ellipse cy="295" rx="174" ry="43" stroke-dasharray="4 7"/>
+        <path d="M-197 295h49m296 0h49M0 6v56m0 252v35" stroke-dasharray="5 6"/>
+      </g>
+      <use xlink:href="#leg" x="-72" y="281"/>
+      <use xlink:href="#leg" x="72" y="281"/>
+      <use xlink:href="#ring" y="258"/>
+
+      <!-- Water and impeller. -->
+      <path d="M-93 100V257a93 24 0 0 0 186 0V100" fill="#091f4d" fill-opacity=".83" stroke="#8addff" stroke-width="2"/>
+      <path d="M-89 162v93a89 22 0 0 0 178 0v-93Z" fill="url(#water)" opacity=".9"/>
+      <ellipse cy="162" rx="89" ry="22" fill="url(#surface)" stroke="#a5ffff" stroke-width="2"/>
+      <ellipse cy="162" rx="63" ry="14" fill="none" stroke="#a5ffff" stroke-width="1.3" opacity=".7" stroke-dasharray="125 42 55 40"/>
+      <rect x="-4.5" y="113" width="9" height="123" rx="3" fill="url(#steel)" stroke="#b1ecff"/>
+      <g transform="translate(0 231)" fill="#8ce9ff" stroke="#cff8ff" stroke-width="1.5">
+        <path d="M0 0q-23 -16 -53 -4v8Q-20 3 0 0Zm0 0q23 16 53 4v-8Q20 -3 0 0Z"/>
+        <ellipse rx="8" ry="6" fill="#3a8ac9"/>
+      </g>
+      <g fill="none" stroke="#67efff" opacity=".8">
+        <path d="M-65 221c-54 29 91 47 128 12M43 220c50 10 20 39-56 35m-17-1-16-2" stroke-width="1.6"/>
+        <path d="M-81 178a87 22 0 0 0 162 0" opacity=".5"/>
+      </g>
+      <g fill="#a8faff">
+        <circle cx="-38" cy="197" r="2"/><circle cx="-26" cy="209" r="1.5"/><circle cx="-16" cy="188" r="1.7"/>
+        <circle cx="32" cy="195" r="2.2"/><circle cx="52" cy="208" r="1.5"/><circle cx="25" cy="217" r="1.4"/>
+        <circle cx="38" cy="202" r="1.2"/><circle cx="-58" cy="214" r="1"/><circle cx="-34" cy="223" r="1.8"/>
+      </g>
+      <path d="M-93 100V257a93 24 0 0 0 186 0V100" fill="url(#glass)"/>
+      <path d="M-80 119v139m5-138v139m149-138v140" stroke="#afffff" stroke-width="3" opacity=".64"/>
+      <path d="M-63 145h13m-13 10h7m-7 10h13m-13 10h7m-7 10h13m-13 10h7m-7 10h13m-13 10h7m-7 10h13m-13 10h7m-7 10h13" stroke="#d2faff" stroke-width="1.6"/>
+      <path d="M-98 98v169m196-169v169" stroke="#73addf" stroke-width="4"/>
+      <use xlink:href="#ring" y="92"/>
+      <ellipse cy="92" rx="88" ry="20" fill="url(#lid)" stroke="#7cb6ec"/>
+      <use xlink:href="#bolt" x="-87" y="91"/>
+      <use xlink:href="#bolt" x="87" y="91"/>
+      <use xlink:href="#bolt" x="-62" y="106"/>
+      <use xlink:href="#bolt" x="62" y="106"/>
+      <use xlink:href="#bolt" y="112"/>
+
+      <!-- Ports and motor -->
+      <g fill="url(#steel)" stroke="#89d3ff" stroke-width="1.6">
+        <path d="M-69 95V73q8-5 16 0v22q-8 5-16 0Zm122-4V61q8-5 16 0v30q-8 5-16 0Z"/>
+        <path d="M-37 88V77h74v11c0 12-74 12-74 0Z"/>
+        <ellipse cy="77" rx="37" ry="9" fill="#285487"/>
+        <path d="M-29 76V33h58v43c0 10-58 10-58 0Z"/>
+        <ellipse cy="33" rx="29" ry="8" fill="url(#lid)"/>
+        <ellipse cy="33" rx="19" ry="4" fill="#06214c"/>
+        <path d="M-28 43q28 7 56 0v23q-28 8-56 0Z" fill="#102e5e" stroke="#4484c4"/>
+        <path d="M-22 47v16m6-15v16m7-15v16m8-16v16m8-16v16m7-17v16m7-17v16" stroke="#5791c9" stroke-width="3"/>
+      </g>
+      <path d="M-61 73c0-34-78-25-78 33v62c0 25 17 38 41 38M61 61c0-39 76-22 76 32v43q0 28-39 28" fill="none" stroke="#1a467c" stroke-width="9"/>
+      <path d="M-61 73c0-34-78-25-78 33v62c0 25 17 38 41 38M61 61c0-39 76-22 76 32v43q0 28-39 28" fill="none" stroke="#87cfff" stroke-width="2.4"/>
+
+      <g fill="none" stroke-width="1.6">
+        <path d="M-26 54H-99l-30-26h-61" stroke="#50ebd3"/>
+        <path d="M-63 215h-75l-32 32h-54" stroke="#83bcff"/>
+        <path d="M64 200h76l37-37h54" stroke="#c2a1ff"/>
+      </g>
+      <g stroke="#0b2144" stroke-width="2.5">
+        <circle cx="-26" cy="54" r="5.5" fill="#50ebd3"/>
+        <circle cx="-63" cy="215" r="5.5" fill="#83bcff"/>
+        <circle cx="64" cy="200" r="5.5" fill="#c2a1ff"/>
+      </g>
+    </g>
+
+    <!-- The dashboard mark and channel colours. -->
+    <g transform="translate(66 50)" fill="#7abbff">
+      <path fill-rule="evenodd" d="M20 1 37 10 20 19 3 10ZM10 10l10 5 10-5-10-5Z"/>
+      <path d="M3 13.5 20 22.5 37 13.5V21L20 30 3 21Z" opacity=".8"/>
+      <path d="M3 24.5 20 33.5 37 24.5V30L20 39 3 30Z" opacity=".56"/>
+    </g>
+    <text x="122" y="79" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="23" font-weight="600" letter-spacing="2.2" fill="#b7d7ff">UCL <tspan fill="#5282bb">/</tspan> ENGF0001 <tspan fill="#5282bb">/</tspan> GROUP 17</text>
+    <g font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif">
+      <text x="59" y="217" font-size="120" font-weight="700" letter-spacing="-2.7" fill="#f6faff">Bioreactor</text>
+      <g font-size="28" font-weight="500" fill="#d9e8ff">
+        <text x="93" y="298">Temperature</text>
+        <text x="337" y="298">Stirring</text>
+        <text x="509" y="298">pH</text>
+      </g>
+    </g>
+    <circle cx="74" cy="289" r="7" fill="#83bcff"/>
+    <circle cx="318" cy="289" r="7" fill="#50ebd3"/>
+    <circle cx="490" cy="289" r="7" fill="#c2a1ff"/>
+  </g>
+</svg>
